@@ -7,16 +7,13 @@ the run directories and nothing changes a score, alert or metric):
   POST /agents/run               start a job {date, method?, portfolio?}; one job at a time
   GET  /agents/jobs/{id}         progress events + the full trace when finished
   POST /agents/jobs/{id}/cancel  stop the job (closes the model stream)
-  GET  /agents/saved/{date}      the saved v4 explanation for an alert episode start date, if one exists
 """
 
 from __future__ import annotations
 
-import json
 import threading
 import time
 import uuid
-from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
@@ -44,12 +41,6 @@ def _make_backend():
     return OllamaBackend(timeout=CALL_TIMEOUT)
 
 
-def _v4_dir() -> Path:
-    from riskcausal.config import PROJECT_ROOT
-
-    return PROJECT_ROOT / "outputs" / "agents_v4"
-
-
 class RunRequest(BaseModel):
     date: str
     method: str | None = None
@@ -63,7 +54,7 @@ def status() -> dict:
     busy = any(j["status"] in ("queued", "running") for j in _jobs.values())
     return {"available": ok, "model": getattr(b, "model", b.name), "digest" if ok else "reason": info,
             "busy": busy, "notice": NOTICE,
-            "fallback": "Saved evidence-based explanations and the deterministic briefing stay available."}
+            "fallback": "The rule-based briefing stays available."}
 
 
 def _worker(job: dict) -> None:
@@ -112,7 +103,7 @@ def _worker(job: dict) -> None:
         job["result"], job["status"] = rec, "done"
     except (Stop, Cancelled):
         job["status"] = "timeout" if job.get("timed_out") else "cancelled"
-    except Exception as e:  # noqa: BLE001 — reported to the UI; the saved explanations remain available
+    except Exception as e:  # noqa: BLE001 — reported to the UI; the rule-based briefing remains available
         job["status"], job["error"] = "error", f"{type(e).__name__}: {e}"[:400]
     finally:
         job["finished"] = time.time()
@@ -163,12 +154,3 @@ def cancel(jid: str) -> dict:
     j["cancel"] = True
     return {"id": jid, "status": j["status"], "cancel_requested": True}
 
-
-@router.get("/saved/{date}")
-@json_safe
-def saved(date: str) -> dict:
-    """Saved v4 explanation (generated offline by `riskcausal_agents.cli v4-eval --which all`) for this date."""
-    d = str(_date(date).date())
-    p = _v4_dir() / "all" / f"{d}.json"
-    avail = sorted(x.stem for x in (_v4_dir() / "all").glob("*.json")) if (_v4_dir() / "all").is_dir() else []
-    return {"date": d, "available_for": avail, "record": json.loads(p.read_text()) if p.exists() else None}

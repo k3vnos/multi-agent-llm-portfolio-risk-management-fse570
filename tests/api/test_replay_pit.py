@@ -101,13 +101,10 @@ def test_agents_news_is_before_cutoff_or_explicitly_unavailable(c):
     assert any("missing data, not neutral" in b["text"] for b in later["synthesis"]["briefing"])
 
 
-def test_llm_draft_is_unverified_and_flagged(c):
+def test_agents_view_serves_no_llm_text(c):
     a = c.get("/replay/agents/2020-01-10").json()
-    d = a["llm_draft"]
-    assert d["label"].startswith("UNVERIFIED") and d["status"].startswith("unverified draft")
-    assert any("unfaithful" in f for f in d["flags"])
-    assert len(a["llm_draft_available_for"]) == 24
-    assert c.get("/replay/agents/2020-02-24").json()["llm_draft"] is None
+    assert set(a) == {"date", "method", "cutoff_utc", "agents", "synthesis"}
+    assert a["synthesis"]["kind"] == "deterministic_briefing"
 
 
 def test_research_equals_locked_metrics(c):

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-// M10: Portfolio Lens, Agent Trace, live "Ask the agents" (real local model; skipped if Ollama is not running) and
+// My portfolio, the optional live agent run (real local model; skipped if Ollama is not running) and
 // the full COVID-19 user journey: select portfolio -> choose date -> inspect risk -> run agents -> trace.
 
 const errors: string[] = [];
@@ -53,29 +53,6 @@ test("portfolio numbers on screen equal the point-in-time API", async ({ page, r
   await expect(page.getByTestId("portfolio-network")).toContainText("not causal effects");
 });
 
-test("saved agent trace shows inputs, confirmed and rejected statements, and synthesis", async ({ page, request }) => {
-  const saved = await (await request.get("/agents/saved/2020-01-10")).json();
-  test.skip(!saved.record, "saved v4 explanations not generated yet");
-  await page.route("**/agents/status", (r) => r.fulfill({ json: { available: false, model: "qwen2.5:7b", reason: "test: model off", busy: false, notice: "", fallback: "" } }));
-  await open(page, "#/explain?date=2020-01-10", "Ask the agents about");
-  await expect(page.getByTestId("model-status")).toContainText("not running");
-  await expect(page.getByRole("button", { name: /Ask the agents/ })).toBeDisabled();
-  const tr = page.getByTestId("saved-explanation").getByTestId("agent-trace");
-  await expect(tr.getByTestId("agent-flow")).toContainText("Validator");
-  for (const a of ["graph", "macro", "news"]) await expect(tr.getByTestId(`trace-${a}`)).toBeVisible();
-  const nConfirmed = saved.record.specialists.reduce((n: number, s: { claims: unknown[] }) => n + s.claims.length, 0);
-  await expect(tr.getByTestId("confirmed-claim")).toHaveCount(nConfirmed);
-  await expect(tr.getByTestId("synthesis-text")).not.toBeEmpty();
-});
-
-test("news agent abstains explicitly when there is no news coverage", async ({ page, request }) => {
-  const saved = await (await request.get("/agents/saved/2023-03-13")).json();
-  test.skip(!saved.record, "saved v4 explanations not generated yet");
-  await page.route("**/agents/status", (r) => r.fulfill({ json: { available: false, model: "qwen2.5:7b", reason: "off", busy: false, notice: "", fallback: "" } }));
-  await open(page, "#/explain?date=2023-03-13", "Ask the agents about");
-  await expect(page.getByTestId("abstain-news").first()).toContainText("abstains");
-});
-
 test("live run: real progress from the local model, validated trace, score unchanged", async ({ page, request }) => {
   test.skip(!(await modelReady(page)), "Ollama is not running locally");
   test.setTimeout(300_000);
@@ -88,7 +65,9 @@ test("live run: real progress from the local model, validated trace, score uncha
   await expect(page.getByTestId("live-result")).toBeVisible({ timeout: 240_000 });
   const res = page.getByTestId("live-result");
   for (const a of ["graph", "macro", "news"]) await expect(res.getByTestId(`trace-${a}`)).toBeVisible();
-  await expect(res.getByTestId("trace-synthesis")).toBeVisible();
+  await expect(res.getByTestId("validator-summary")).toContainText("confirmed ✓");
+  await expect(res.getByTestId("confirmed-claim").first()).toBeVisible();
+  await expect(res.getByText(/Synthesis agent|Model note/)).toHaveCount(0);
   for (const a of ["graph", "macro", "news", "synthesis"]) await expect(page.getByTestId(`progress-${a}`)).toHaveAttribute("data-state", "done");
   const after = (await (await request.get("/replay/snapshot/2020-02-24")).json()).model;
   expect(after).toEqual(before);
@@ -124,5 +103,4 @@ test("COVID-19 journey: portfolio -> date -> risk -> agents -> trace", async ({ 
   await page.getByRole("button", { name: /Ask the agents \(/ }).click();
   await expect(page.getByTestId("live-result")).toBeVisible({ timeout: 240_000 });
   await expect(page.getByTestId("live-result")).toContainText("portfolio SPY:60,IEF:40");
-  await expect(page.getByTestId("live-result").getByTestId("agent-flow")).toContainText("about your portfolio");
 });

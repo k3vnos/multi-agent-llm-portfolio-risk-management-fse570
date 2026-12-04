@@ -67,15 +67,16 @@ test("relationships: biggest changes or all current links, inspect a change", as
   await expect(page.getByTestId("simple-inspector")).toContainText("Estimated strength");
 });
 
-test("AI explanation: concise agents, details and unverified draft behind expanders", async ({ page }) => {
-  await open(page, "#/explain?date=2020-01-10", "Synthesis agent");
+test("AI agents: rule-based briefing first, reliability card, no AI-written draft", async ({ page }) => {
+  await open(page, "#/explain?date=2020-01-10", "Putting it together");
   await expect(page.getByTestId("agent-summaries")).toContainText("Graph agent");
-  await expect(page.getByTestId("details-llm")).not.toContainText("Unverified draft written");
-  await page.getByRole("button", { name: "Show the AI-written draft (unverified)" }).click();
-  await expect(page.getByTestId("details-llm")).toContainText("73%");
+  await expect(page.locator("body")).not.toContainText(/73%|24 evaluated|unverified draft/i);
+  await expect(page.getByTestId("agent-reliability")).toContainText("80.5%");
+  await expect(page.getByTestId("agent-reliability")).toContainText("57 distinct, 58 including one duplicate");
+  await expect(page.getByTestId("agent-reliability")).toContainText("11 June 2020");
   await page.getByRole("button", { name: /Show the detailed evidence/ }).click();
   await expect(page.getByTestId("details-evidence")).toContainText("available 2020-01-10");
-  await open(page, "#/explain?date=2023-03-08", "Synthesis agent");
+  await open(page, "#/explain?date=2023-03-08", "Putting it together");
   await expect(page.getByTestId("agent-summaries")).toContainText("missing data, not 'no news'");
 });
 

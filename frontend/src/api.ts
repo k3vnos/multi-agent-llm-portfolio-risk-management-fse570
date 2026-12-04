@@ -53,11 +53,6 @@ export interface Agents {
     news: { title: string; role: string; evidence: EvidenceItem[]; unavailable: string[]; abstained: boolean };
   };
   synthesis: { title: string; kind: string; briefing: Claim[] };
-  llm_draft: null | {
-    status: string; flags: string[]; claims: Claim[]; uncertainty: string; model: string; evaluation_set: string;
-    label: string; specialists: Record<string, { abstain: boolean; abstain_reason: string; claims: Claim[]; n_rejected: number }>;
-  };
-  llm_draft_available_for: string[]; reliability_retrospective: string[];
 }
 export interface MethodRow {
   method: string; roc_auc: number | null; roc_ci95: [number, number] | null; pr_auc: number | null;
@@ -177,7 +172,6 @@ export const live = {
     req<{ job_id: string }>("/agents/run", { method: "POST", body: JSON.stringify({ date, portfolio: portfolio || null }) }),
   job: (id: string) => req<Job>(`/agents/jobs/${id}`),
   cancel: (id: string) => req<unknown>(`/agents/jobs/${id}/cancel`, { method: "POST" }),
-  saved: (date: string) => get<{ date: string; available_for: string[]; record: V4Record | null }>(`/agents/saved/${date}`),
   universe: () => get<Universe>("/portfolio/universe"),
   analyze: (spec: string, date: string) =>
     get<PortfolioAnalysis>(`/portfolio/analyze?spec=${encodeURIComponent(spec)}&date=${date}`),

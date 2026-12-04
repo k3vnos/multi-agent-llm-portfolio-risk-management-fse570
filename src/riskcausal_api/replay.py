@@ -11,7 +11,6 @@ Point-in-time rules for everything returned "as of" a replay date D:
 
 from __future__ import annotations
 
-import json
 from functools import lru_cache
 
 import numpy as np
@@ -324,8 +323,8 @@ MACRO_LABEL = {"VIXCLS": "VIX level", "NFCI": "NFCI financial conditions", "BAA1
 @json_safe
 def agents(date: str, method: str | None = None) -> dict:
     """Four-agent evidence view for one replay date: deterministic evidence per agent + deterministic synthesis
-    briefing (the reliable default) + the evaluated LLM draft for this alert, if one exists (unverified)."""
-    from riskcausal_api.main import _drafts, _run_evidence, _status
+    briefing. No LLM output is served here (live agent runs are in agents_live)."""
+    from riskcausal_api.main import _run_evidence
 
     method = method or _explained()
     t = _date(date)
@@ -359,19 +358,6 @@ def agents(date: str, method: str | None = None) -> dict:
             it["description"], it["label"] = e.text, "News headline"
         items.append(it)
     news_note = [n for n in b.notes if n.startswith("news")]
-    draft = None
-    aid = f"{method}@{t.date()}"
-    hc = _drafts(r).get(aid)
-    if hc:
-        rec = json.loads((r.dir / "explanations" / hc["file"]).read_text())
-        st, flags = _status(rec, hc)
-        draft = {"status": st, "flags": flags, "claims": [] if st.startswith("suppressed") else rec["explanation"]["claims"],
-                 "uncertainty": rec["explanation"]["uncertainty"], "model": "qwen2.5:7b (local, Ollama)",
-                 "evaluation_set": hc["set"], "specialists": {
-                     s["role"]: {"abstain": s["abstain"], "abstain_reason": s.get("abstain_reason", ""),
-                                 "claims": s["claims"], "n_rejected": len(s.get("rejected", []))}
-                     for s in rec["specialists"]},
-                 "label": "UNVERIFIED LLM DRAFT — not a verified conclusion; the evidence above is authoritative."}
     return {
         "date": str(t.date()), "method": method, "cutoff_utc": b.cutoff_utc,
         "agents": {
@@ -385,9 +371,6 @@ def agents(date: str, method: str | None = None) -> dict:
         },
         "synthesis": {"title": "Synthesis agent", "kind": "deterministic_briefing",
                       "briefing": _briefing(items, b.notes, method, str(t.date()))},
-        "llm_draft": draft,
-        "llm_draft_available_for": sorted(k.split("@")[1] for k in _drafts(r)),
-        "reliability_retrospective": b.reliability,
     }
 
 
