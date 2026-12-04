@@ -13,7 +13,6 @@ const TOP = 5;
 
 export default function Relations() {
   const { date } = useRoute();
-  const [all, setAll] = useState(false);
   const [mode, setMode] = useState<Mode>("change");
   const [sel, setSel] = useState<Selection>(null);
   const net = useAsync(() => api.network(date), [date]);
@@ -24,15 +23,15 @@ export default function Relations() {
       <SimpleReplay />
       <SCard kicker="How assets influence each other" title="Which relationships changed this week?" info={G.edges}
         right={<div className="flex flex-wrap gap-2" role="group" aria-label="Network view">
-          <Toggle on={!all} onClick={() => setAll(false)}>Top {TOP} changes</Toggle>
-          <Toggle on={all && mode === "change"} onClick={() => { setAll(true); setMode("change"); }}>All changes</Toggle>
-          <Toggle on={all && mode === "current"} onClick={() => { setAll(true); setMode("current"); }}>All current connections</Toggle>
+          <Toggle on={mode === "change"} onClick={() => setMode("change")}>Biggest changes</Toggle>
+          <Toggle on={mode === "current"} onClick={() => setMode("current")}>All current links</Toggle>
         </div>}>
         {net.error ? <ErrorState message={net.error} /> : !n ? <SimpleLoading /> : (
           <div className="grid gap-6 xl:grid-cols-[minmax(0,560px)_1fr]">
             <div>
-              <NetworkGraph net={n} mode={all ? mode : "change"} selection={sel} onSelect={setSel} size={540} limit={all ? undefined : TOP} />
-              <Legend mode={all ? mode : "change"} />
+              <NetworkGraph net={n} mode={mode} selection={sel} onSelect={setSel} size={540} limit={mode === "change" ? TOP : undefined} />
+              <Legend mode={mode} />
+              <p className="mt-2 text-[15px] font-medium text-ink" data-testid="dependence-note">Arrows show estimated dependence, not proven cause.</p>
             </div>
             <div className="space-y-4" data-testid="relations-explanation">
               <div className="rounded-xl border border-line bg-panel2 p-4">
@@ -44,7 +43,7 @@ export default function Relations() {
               <p data-testid="network-summary">{networkSummary(n)}</p>
               {sel ? <Inspect n={n} sel={sel} /> : (
                 <div>
-                  <div className="mb-2 font-semibold">{all ? "Biggest changes" : `The ${TOP} biggest changes (shown on the graph)`}</div>
+                  <div className="mb-2 font-semibold">The {TOP} biggest changes{mode === "change" ? " (shown on the graph)" : ""}</div>
                   <ol className="space-y-2" data-testid="top-changes">
                     {top.map((e, i) => (
                       <li key={e.id} className="flex gap-3"><span className="w-5 shrink-0 text-right font-mono text-muted">{i + 1}.</span>

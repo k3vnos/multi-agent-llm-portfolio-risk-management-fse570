@@ -54,14 +54,15 @@ test("there is one mode: five pages, no mode toggle, and the date follows every 
   }
 });
 
-test("relationships: top 5 changes by default, all on request, inspect a change", async ({ page }) => {
+test("relationships: biggest changes or all current links, inspect a change", async ({ page }) => {
   await open(page, "#/relations?date=2020-02-24", "How to read this");
+  await expect(page.getByTestId("dependence-note")).toHaveText("Arrows show estimated dependence, not proven cause.");
   await expect(page.getByTestId("top-changes").locator("li")).toHaveCount(5);
   const arrowsTop = await page.locator("[data-edge]").count();
   expect(arrowsTop).toBe(5);
-  await page.getByRole("button", { name: "All changes" }).click();
+  await page.getByRole("button", { name: "All current links" }).click();
   expect(await page.locator("[data-edge]").count()).toBeGreaterThan(5);
-  await page.getByRole("button", { name: "Top 5 changes" }).click();
+  await page.getByRole("button", { name: "Biggest changes" }).click();
   await page.getByTestId("top-changes").locator("button").first().click();
   await expect(page.getByTestId("simple-inspector")).toContainText("Estimated strength");
 });
