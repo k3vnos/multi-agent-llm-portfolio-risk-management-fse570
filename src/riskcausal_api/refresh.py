@@ -19,6 +19,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 import traceback
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -33,6 +34,7 @@ STATUS_FILE = LOGS / "refresh.json"
 LOG_FILE = LOGS / "refresh.log"
 STEPS = ["download", "releases", "pipeline", "publish"]
 KEEP = 2                     # live runs and dated data snapshots kept on disk
+RETRIES = 3                  # attempts for the FRED first-release download
 MARKET_OPEN_MSG = ("The US market is open, so today's prices are not final yet. Refresh after the close "
                    "(4 pm New York time).")
 
@@ -175,7 +177,18 @@ def main() -> int:
         if bad:
             raise RuntimeError("download failed for " + ", ".join(bad))
         step("releases")
-        fetch_releases(profile="full", refresh=True)
+        from riskcausal.data.panel import releases_dir
+
+        shutil.rmtree(releases_dir(cfg), ignore_errors=True)       # fresh first-release dates for today's snapshot
+        for attempt in range(1, RETRIES + 1):                      # ALFRED sometimes answers 500; each retry
+            try:                                                   # fetches only the series still missing
+                fetch_releases(profile="full", refresh=False)
+                break
+            except RuntimeError as e:
+                if attempt == RETRIES:
+                    raise
+                log.warning("refresh: release dates failed (%s); retrying in %d s", e, 60 * attempt)
+                time.sleep(60 * attempt)
         step("pipeline")
         if _graph_cache_dir(cfg).exists():
             _retire_cache(_graph_cache_dir(cfg))
