@@ -1,4 +1,8 @@
-"""Historical-replay endpoints for the product UI (M8). GET only, read-only, saved artifacts only.
+"""Replay endpoints for the product UI (M8). Read-only, saved run artifacts only.
+
+Every endpoint takes `source`: "demo" (the default) reads the locked run in configs/dashboard.yaml; "live" reads the
+newest run made by the live refresh (riskcausal_api.refresh) and falls back to the locked run if there is none.
+The only write is POST /replay/refresh, which starts that refresh in a separate process.
 
 Point-in-time rules for everything returned "as of" a replay date D:
 - indicator values are the saved point-in-time features at D (release lags already applied in the pipeline);
@@ -12,13 +16,16 @@ Point-in-time rules for everything returned "as of" a replay date D:
 from __future__ import annotations
 
 from functools import lru_cache
+from typing import Literal
 
 import numpy as np
 import pandas as pd
 from fastapi import APIRouter, HTTPException
 
-from riskcausal_api import describe
-from riskcausal_api.store import Run, dashboard_config, reproducibility, runs
+from riskcausal_api import describe, refresh
+from riskcausal_api.store import Run, dashboard_config, live_run_id, reproducibility, runs
+
+Source = Literal["live", "demo"]
 
 router = APIRouter(prefix="/replay", tags=["replay"])
 
@@ -46,13 +53,15 @@ NODE_INFO = {
     "d_BAA10Y": ("Daily change in Baa credit spread", "macro"),
     "d_T10Y2Y": ("Daily change in 10y–2y yield curve", "macro"),
 }
-NAMED_EVENTS = {
-    "2020-02-21": ("COVID-19 market stress", "Feb–Mar 2020"),
-}
+NAMED_EVENTS = [             # (first, last, label, period): names a stress onset that falls in the window
+    ("2020-02-01", "2020-03-31", "COVID-19 market crash", "Feb–Mar 2020"),
+    ("2025-02-15", "2025-04-30", "Tariff shock", "Mar–Apr 2025"),
+]
 
 
-def _primary() -> Run:
-    return runs()[dashboard_config()["runs"]["primary"]]
+def _primary(source: Source = "demo") -> Run:
+    rid = live_run_id() if source == "live" else None
+    return runs()[rid or dashboard_config()["runs"]["primary"]]
 
 
 def _explained() -> str:
@@ -73,10 +82,14 @@ def pit_percentile(s: pd.Series, years: int = YEARS, min_hist: int = MIN_HIST) -
     return pd.Series(out, index=idx)
 
 
-@lru_cache(maxsize=1)
-def _frame() -> pd.DataFrame:
-    """Daily replay frame over the primary run's test span (all columns point-in-time except retrospective_*)."""
-    r = _primary()
+def _frame(source: Source = "demo") -> pd.DataFrame:
+    return _frame_for(_primary(source).run_id)
+
+
+@lru_cache(maxsize=2)
+def _frame_for(run_id: str) -> pd.DataFrame:
+    """Daily replay frame over a run's test span (all columns point-in-time except retrospective_*)."""
+    r = runs()[run_id]
     P, F = r.predictions, r.features
     m = _explained()
 
@@ -95,7 +108,6 @@ def _frame() -> pd.DataFrame:
         df[name] = F[col].reindex(dates)
         df[f"{name}_pct"] = pit_percentile(F[col]).reindex(dates)       # history from 2005, <= t only
     df["model_score"], df["model_threshold"], df["model_alert"] = model["score"], model["threshold"], model["alert"]
-    df["vix_alert"] = method("vix")["alert"]
     df["regime_p_stress"] = Lf["p_stress"].reindex(dates)              # filtered probability, data <= t
     df["retrospective_stress"] = Le["stress"].reindex(dates)
     df["retrospective_onset"] = Le["onset"].reindex(dates)
@@ -103,9 +115,9 @@ def _frame() -> pd.DataFrame:
     return df
 
 
-def _date(d: str) -> pd.Timestamp:
+def _date(d: str, source: Source = "demo") -> pd.Timestamp:
     t = pd.Timestamp(d)
-    df = _frame()
+    df = _frame(source)
     if t < df.index[0] or t > df.index[-1]:
         raise HTTPException(404, f"replay covers {df.index[0].date()} to {df.index[-1].date()}")
     return df.index[df.index.searchsorted(t, side="right") - 1]        # last session on or before d
@@ -137,12 +149,13 @@ def status(row: pd.Series) -> dict:
 
 @router.get("/meta")
 @json_safe
-def meta() -> dict:
-    df = _frame()
+def meta(source: Source = "demo") -> dict:
+    r, df = _primary(source), _frame(source)
     onsets = [d for d in df.index[df["retrospective_onset"] == 1]]
     events = []
     for d in onsets:
-        name, period = NAMED_EVENTS.get(str(d.date()), (f"Stress onset · {d:%b %Y}", f"{d:%b %Y}"))
+        name, period = next(((n, p) for a, b, n, p in NAMED_EVENTS if a <= str(d.date()) <= b),
+                            (f"Stress onset · {d:%b %Y}", f"{d:%b %Y}"))
         start = df.index[max(df.index.get_loc(d) - 25, 0)]
         events.append({"id": str(d.date()), "label": name, "period": period, "replay_start": str(start.date()),
                        "focus": str(d.date()), "target": "primary"})
@@ -155,16 +168,34 @@ def meta() -> dict:
                                 "SPY-volatility target March 2023 is not a new onset (2022's high-volatility regime "
                                 "had not ended).")})
     events.sort(key=lambda e: e["focus"])
+    live = r.role == "live"
     return {"mode": "historical_replay", "start": str(df.index[0].date()), "end": str(df.index[-1].date()),
-            "events": events}
+            "events": events, "source": "live" if live else "demo", "run_id": r.run_id,
+            "live_available": live_run_id() is not None,
+            "refreshed_utc": refresh.read_live().get("refreshed_utc") if live else None}
+
+
+@router.get("/live")
+def live_status() -> dict:
+    """Live data: which run is live, when it was refreshed, and the state of any refresh in progress."""
+    return {**refresh.read_live(), "job": refresh.job_status()}
+
+
+@router.post("/refresh")
+def start_refresh() -> dict:
+    """Start the live refresh (download newest data, re-run the locked pipeline settings) in its own process."""
+    try:
+        return refresh.start()
+    except RuntimeError as e:
+        raise HTTPException(409, str(e)) from None
 
 
 @router.get("/series")
 @json_safe
-def series(start: str | None = None, end: str | None = None) -> dict:
-    df = _frame()
+def series(start: str | None = None, end: str | None = None, source: Source = "demo") -> dict:
+    df = _frame(source)
     lo = pd.Timestamp(start) if start else df.index[0]
-    hi = _date(end) if end else df.index[-1]
+    hi = _date(end, source) if end else df.index[-1]
     d = df.loc[lo:hi]
     cols = ["sii", "sii_pct", "vix", "vix_pct", "nfci", "nfci_pct", "model_score", "model_threshold", "regime_p_stress"]
     out = {"dates": [str(x.date()) for x in d.index], **{c: [_num(v) for v in d[c]] for c in cols},
@@ -176,9 +207,9 @@ def series(start: str | None = None, end: str | None = None) -> dict:
 
 @router.get("/snapshot/{date}")
 @json_safe
-def snapshot(date: str) -> dict:
-    df = _frame()
-    t = _date(date)
+def snapshot(date: str, source: Source = "demo") -> dict:
+    df = _frame(source)
+    t = _date(date, source)
     row = df.loc[t]
     p = _num(row["regime_p_stress"])
     return {
@@ -199,10 +230,10 @@ def snapshot(date: str) -> dict:
 
 @router.get("/network/{date}")
 @json_safe
-def network(date: str) -> dict:
+def network(date: str, source: Source = "demo") -> dict:
     """Estimated directed-dependence graph used at D and its change vs the previous window (one week earlier)."""
-    r, df = _primary(), _frame()
-    t = _date(date)
+    r, df = _primary(source), _frame(source)
+    t = _date(date, source)
     we = df.loc[t, "graph_window_end"]
     if pd.isna(we):
         raise HTTPException(404, "no graph window available")
@@ -288,14 +319,14 @@ MACRO_LABEL = {"VIXCLS": "VIX level", "NFCI": "NFCI financial conditions", "BAA1
 
 @router.get("/agents/{date}")
 @json_safe
-def agents(date: str, method: str | None = None) -> dict:
+def agents(date: str, method: str | None = None, source: Source = "demo") -> dict:
     """Four-agent evidence view for one replay date: deterministic evidence per agent + deterministic synthesis
     briefing. No LLM output is served here (live agent runs are in agents_live)."""
     from riskcausal_api.main import _run_evidence
 
     method = method or _explained()
-    t = _date(date)
-    r = _primary()
+    t = _date(date, source)
+    r = _primary(source)
     try:
         b = _run_evidence(r.run_id).bundle(method, str(t.date()))
     except KeyError as e:

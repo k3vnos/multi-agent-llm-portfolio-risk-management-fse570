@@ -1,5 +1,5 @@
 """Read-only access to saved run artifacts for the API. Nothing here writes a file, runs the pipeline or calls an
-LLM. Runs are listed in configs/dashboard.yaml."""
+LLM. Runs are listed in configs/dashboard.yaml, plus the newest live run named in outputs/runs/live.json."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ from riskcausal.config import PROJECT_ROOT
 
 RUNS_DIR = PROJECT_ROOT / "outputs" / "runs"
 DASH_CFG = PROJECT_ROOT / "configs" / "dashboard.yaml"
+LIVE_FILE = RUNS_DIR / "live.json"          # written by the live refresh; names the newest live run
 MERGE_GAP = 5          # = riskcausal.pipeline.MERGE_GAP (copied to avoid importing the pipeline; equality tested)
 REPRO_FILES = ["predictions.parquet", "predictions_val.parquet", "labels_eval.parquet", "features.parquet",
                "folds.json"]
@@ -87,10 +88,26 @@ class Run:
                 "synthetic": self.synthetic, "audit_passed": self.audit_passed, "kind": kind}
 
 
-@lru_cache(maxsize=1)
+def live_run_id() -> str | None:
+    """Newest run made by the live refresh (riskcausal_api.refresh), or None if there is none yet."""
+    try:
+        rid = json.loads(LIVE_FILE.read_text())["run_id"]
+    except (OSError, ValueError, KeyError):
+        return None
+    return rid if (RUNS_DIR / rid).is_dir() else None
+
+
 def runs() -> dict[str, Run]:
+    return _runs(live_run_id())
+
+
+@lru_cache(maxsize=2)
+def _runs(live: str | None) -> dict[str, Run]:
     cfg = dashboard_config()["runs"]
-    return {rid: Run(rid, role) for role, rid in cfg.items() if role != "primary_twin"}
+    out = {rid: Run(rid, role) for role, rid in cfg.items() if role != "primary_twin"}
+    if live and live not in out:
+        out[live] = Run(live, "live")
+    return out
 
 
 @lru_cache(maxsize=1)

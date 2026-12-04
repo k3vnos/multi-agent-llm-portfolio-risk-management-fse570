@@ -11,7 +11,7 @@ from riskcausal_api.store import dashboard_config
 
 RUN = PROJECT_ROOT / "outputs" / "runs" / dashboard_config()["runs"]["primary"]
 pytestmark = pytest.mark.skipif(not RUN.exists(), reason="M5 locked run not present")
-APPROVED_POST = {"/agents/run", "/agents/jobs/{jid}/cancel"}
+APPROVED_POST = {"/agents/run", "/agents/jobs/{jid}/cancel", "/replay/refresh"}
 
 
 @pytest.fixture(scope="module")
@@ -48,7 +48,7 @@ def _wait(c, jid, until=("done", "error", "cancelled", "timeout"), secs=60):
 
 
 # ------------------------------------------------------------------ route policy
-def test_only_the_two_approved_routes_accept_post(c):
+def test_only_the_approved_routes_accept_post(c):
     from riskcausal_api.main import app
 
     ops = {(path, m.upper()) for path, item in app.openapi()["paths"].items() for m in item}
@@ -64,7 +64,7 @@ def test_live_run_reports_real_progress_and_a_validated_trace(c, fake):
     starts = [e["agent"] for e in j["events"] if e["type"] == "agent_start"]
     assert starts == ["graph", "macro", "news", "synthesis"]
     rec = j["result"]
-    assert "historical data" in j["notice"] and "not real-time" in j["notice"]
+    assert "available at the close" in j["notice"] and "never changes the risk score" in j["notice"]
     for s in rec["specialists"]:
         for cl in s["claims"]:
             f = next(x for x in rec["facts"] if x["id"] == cl["fact_id"])

@@ -124,8 +124,59 @@ def test_ui_index_is_not_cached_and_routes_stay_get_only(c):
     # every route, including those of included routers (FastAPI >= 0.162 nests them out of app.routes)
     ops = {(path, m.upper()) for path, item in app.openapi()["paths"].items() for m in item}
     assert len(ops) > 20
-    assert {o for o in ops if o[1] != "GET"} == {("/agents/run", "POST"), ("/agents/jobs/{jid}/cancel", "POST")}
+    assert {o for o in ops if o[1] != "GET"} == {("/agents/run", "POST"), ("/agents/jobs/{jid}/cancel", "POST"),
+                                               ("/replay/refresh", "POST")}
     if (PROJECT_ROOT / "frontend" / "dist" / "index.html").exists():
         r = c.get("/")
         assert r.status_code == 200 and "Structural Instability Monitor" in r.text
         assert r.headers.get("cache-control") == "no-cache"
+
+
+def test_demo_is_the_locked_run_and_live_is_the_refreshed_run(c):
+    from riskcausal_api.store import live_run_id
+
+    demo = c.get("/replay/meta").json()
+    assert demo["source"] == "demo" and demo["run_id"] == RUN.name           # no ?source= means Demo
+    assert c.get("/replay/meta", params={"source": "demo"}).json() == demo
+    live = c.get("/replay/meta", params={"source": "live"}).json()
+    assert live["run_id"] == (live_run_id() or RUN.name)                     # falls back to Demo without a live run
+    assert live["source"] == ("live" if live_run_id() else "demo")
+    assert c.get("/replay/snapshot/2020-02-24", params={"source": "nonsense"}).status_code == 422
+    for m in (demo, live):                                                    # the three shortcut events exist
+        labels = {e["label"] for e in m["events"]}
+        assert {"COVID-19 market crash", "Tariff shock", "Regional banking stress (exploratory)"} <= labels
+
+
+def test_refresh_never_starts_while_the_market_is_open(c, monkeypatch):
+    import pandas as pd
+
+    from riskcausal_api import refresh
+
+    assert refresh.market_open(pd.Timestamp("2026-12-04 15:00Z"))            # Friday 10:00 New York
+    assert not refresh.market_open(pd.Timestamp("2026-12-04 22:00Z"))        # after the close
+    assert not refresh.market_open(pd.Timestamp("2026-12-05 15:00Z"))        # Saturday
+    assert not refresh.market_open(pd.Timestamp("2026-11-27 19:00Z"))        # early close after Thanksgiving
+    monkeypatch.setattr(refresh, "market_open", lambda now=None: True)
+    monkeypatch.setattr(refresh, "job_status", dict)
+    r = c.post("/replay/refresh")
+    assert r.status_code == 409 and "market is open" in r.json()["detail"]
+
+
+def test_prune_deletes_only_old_live_runs(tmp_path, monkeypatch):
+    from riskcausal_api import refresh
+
+    runs_dir, root = tmp_path / "outputs" / "runs", tmp_path
+    for rid in ("locked", "old_live", "new_live"):
+        (runs_dir / rid).mkdir(parents=True)
+    cache = tmp_path / "data" / "interim" / "full_graphs_old"
+    cache.mkdir(parents=True)
+    (runs_dir / "old_live" / "graph_cache.json").write_text(json.dumps({"dir": str(cache)}))
+    for d in ("2026-12-01", "2026-12-02", "2026-12-03"):
+        (tmp_path / "data" / "raw" / "yfinance" / d).mkdir(parents=True)
+    monkeypatch.setattr(refresh, "RUNS_DIR", runs_dir)
+    monkeypatch.setattr(refresh, "PROJECT_ROOT", root)
+    monkeypatch.setattr(refresh, "dashboard_config", lambda: {"runs": {"primary": "locked"}})
+    refresh._prune(["old_live", "locked"], ["new_live"])
+    assert sorted(p.name for p in runs_dir.iterdir()) == ["locked", "new_live"]
+    assert not cache.exists()
+    assert sorted(p.name for p in (tmp_path / "data" / "raw" / "yfinance").iterdir()) == ["2026-12-02", "2026-12-03"]

@@ -23,7 +23,7 @@ import numpy as np
 import pandas as pd
 from fastapi import APIRouter, HTTPException
 
-from riskcausal_api.replay import _date, _material, json_safe, network
+from riskcausal_api.replay import Source, _date, _material, json_safe, network
 
 router = APIRouter(prefix="/portfolio", tags=["portfolio (exploratory)"])
 
@@ -56,17 +56,21 @@ EXPLORATORY = ("EXPLORATORY — Portfolio Lens is not part of the locked researc
                "investment advice.")
 
 
-@lru_cache(maxsize=1)
 def returns() -> pd.DataFrame:
-    """Simple daily returns of the 25 ETFs (from the saved processed log returns of the primary run's profile)."""
+    """Simple daily returns of the 25 ETFs (from the newest processed log returns of the primary run's profile;
+    re-read after a live refresh rewrites them)."""
+    from riskcausal.config import load_config
     from riskcausal.data.panel import processed_dir
     from riskcausal_api.replay import _primary
 
-    r = _primary()
-    from riskcausal.config import load_config
+    cfg = load_config(_primary().config["profile"], overrides=None, experiment=None)
+    path = processed_dir(cfg) / "returns.parquet"
+    return _returns(str(path), path.stat().st_mtime)
 
-    cfg = load_config(r.config["profile"], overrides=None, experiment=None)
-    return np.expm1(pd.read_parquet(processed_dir(cfg) / "returns.parquet"))
+
+@lru_cache(maxsize=1)
+def _returns(path: str, mtime: float) -> pd.DataFrame:
+    return np.expm1(pd.read_parquet(path))
 
 
 def parse(spec: str) -> dict[str, float]:
@@ -115,9 +119,10 @@ def euler(cov: pd.DataFrame, w: pd.Series) -> pd.Series:
     return w * mrc / float(w @ mrc)
 
 
-def analyze(spec: str, date: str, R: pd.DataFrame | None = None, net: dict | None = None) -> dict:
+def analyze(spec: str, date: str, R: pd.DataFrame | None = None, net: dict | None = None,
+            source: Source = "demo") -> dict:
     w = parse(spec)
-    t = _date(date) if R is None else pd.Timestamp(date)
+    t = _date(date, source) if R is None else pd.Timestamp(date)
     R = (returns() if R is None else R).loc[:t]                       # point-in-time: nothing after the close of D
     late = [k for k in w if R[k].loc[:t].dropna().shape[0] < MIN_OBS]
     if late:
@@ -140,7 +145,7 @@ def analyze(spec: str, date: str, R: pd.DataFrame | None = None, net: dict | Non
                          "node": NODE_PROXY[k], "node_is_proxy": NODE_PROXY[k] not in (None, k)})
     holdings.sort(key=lambda h: -h["risk_share"])
     # network: links of the estimated graph (window known at D) touching the portfolio's nodes
-    net = net if net is not None else network(str(t.date()))
+    net = net if net is not None else network(str(t.date()), source)
     nodes = {h["node"]: [] for h in holdings if h["node"]}
     for h in holdings:
         if h["node"]:
@@ -236,8 +241,8 @@ def universe() -> dict:
 
 @router.get("/analyze")
 @json_safe
-def analyze_ep(spec: str, date: str) -> dict:
+def analyze_ep(spec: str, date: str, source: Source = "demo") -> dict:
     try:
-        return analyze(spec, date)
+        return analyze(spec, date, source=source)
     except ValueError as e:
         raise HTTPException(422, str(e)) from None
