@@ -5,6 +5,8 @@ test.beforeEach(async ({ page }) => {
   errors.length = 0;
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
   page.on("pageerror", (e) => errors.push(String(e)));
+  // the checks below use the locked run's numbers: start in Demo unless a test switched the mode itself
+  await page.addInitScript(() => { if (!localStorage.getItem("source")) localStorage.setItem("source", "demo"); });
 });
 test.afterEach(() => { expect(errors, errors.join("\n")).toEqual([]); });
 
@@ -22,7 +24,7 @@ test("the briefing is the start page and answers the three questions with the sa
   const s = await (await request.get(`/replay/snapshot/${meta.end}`)).json();
   await expect(page.getByTestId("why-alert")).toContainText(s.model.score.toFixed(2));
   await expect(page.getByTestId("why-alert")).toContainText(s.model.threshold.toFixed(2));
-  await expect(page.getByText("Historical replay · past data, not live")).toBeVisible();
+  await expect(page.getByTestId("replay-label")).toHaveText("Demo · locked research run, past data");
   await expect(page.getByTestId("chart-explanation")).toContainText("trading days");
 });
 
@@ -115,4 +117,25 @@ test("guided demo walks one script across the five pages", async ({ page }) => {
   await expect(page.getByTestId("tour")).toContainText("did not beat the VIX");
   await page.getByTestId("tour").getByRole("button", { name: "Finish" }).click();
   await expect(page.getByTestId("tour")).toHaveCount(0);
+});
+
+test("Live/Demo switch: Live shows the newest refreshed run, Demo the locked run, findings stay locked", async ({ page, request }) => {
+  const live = await (await request.get("/replay/meta?source=live")).json();
+  await open(page, "#/home", "What the data showed that day");
+  await expect(page.getByTestId("source-note")).toContainText("Locked research run");
+  for (const name of ["COVID-19 crash · Feb 2020", "Regional-bank stress · Mar 2023", "Tariff shock · Mar 2025"])
+    await expect(page.getByRole("button", { name })).toBeVisible();
+  await page.getByRole("button", { name: "● Live" }).click();
+  if (live.live_available) {
+    await expect(page.getByTestId("replay-label")).toHaveText("Live · latest market close", { timeout: 20_000 });
+    await expect(page.getByTestId("source-note")).toContainText("Data to the close of");
+    await expect(page.getByTestId("refresh-button").or(page.getByTestId("refresh-state"))).toBeVisible();
+  } else {
+    await expect(page.getByTestId("source-note")).toContainText("No live data yet", { timeout: 20_000 });
+  }
+  await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "What we found", exact: true }).click();
+  await expect(page.getByTestId("finding-plain")).toContainText("21 stress onsets");
+  await expect(page.getByTestId("findings-source")).toContainText("same in Live and Demo");
+  await page.getByRole("button", { name: "Demo", exact: true }).click();
+  await expect(page.getByTestId("source-note")).toContainText("Locked research run", { timeout: 20_000 });
 });

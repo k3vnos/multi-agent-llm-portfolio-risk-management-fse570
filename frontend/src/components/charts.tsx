@@ -56,7 +56,7 @@ function StressTooltip({ active, payload }: { active?: boolean; payload?: { payl
   const r = payload[0].payload;
   return (
     <div className="rounded-lg border border-line bg-panel2/95 p-3 text-xs shadow-xl">
-      <div className="mb-1.5 font-medium text-ink">{longDate(r.date)}{r.future && <span className="ml-2 text-warn">hindsight (after replay date)</span>}</div>
+      <div className="mb-1.5 font-medium text-ink">{longDate(r.date)}{r.future && <span className="ml-2 text-warn">hindsight (after selected date)</span>}</div>
       <TipRow color={C.sii} label="SII" value={`${fmt(r.sii, 2)} · ${ordinal(r.sii_pct)} pct`} />
       <TipRow color={C.vix} label="VIX" value={`${fmt(r.vix, 1)} · ${ordinal(r.vix_pct)} pct`} />
       <TipRow color={C.nfci} label="NFCI" value={`${fmt(r.nfci, 2)} · ${ordinal(r.nfci_pct)} pct`} dashed />
@@ -108,7 +108,7 @@ export function StressChart({ series, date, range, hindsight = false, height = 3
           <Line dataKey="alert" stroke="none" isAnimationActive={false} activeDot={false} legendType="none"
             dot={(p: { cx?: number; cy?: number; index?: number; value?: number | null }) =>
               p.value ? <path key={`a${p.index}`} d={`M${p.cx},${(p.cy ?? 0) - 4} l3.5,6 h-7 z`} fill="#ff6b6b" /> : <g key={`a${p.index}`} />} />
-          {replayEnd && <ReferenceLine x={replayEnd} stroke={C.ink} strokeWidth={1.2} label={{ value: "replay date", position: "insideTopRight", fill: C.muted, fontSize: 10 }} />}
+          {replayEnd && <ReferenceLine x={replayEnd} stroke={C.ink} strokeWidth={1.2} label={{ value: "selected date", position: "insideTopRight", fill: C.muted, fontSize: 10 }} />}
         </ComposedChart>
       </ResponsiveContainer>
     </div>

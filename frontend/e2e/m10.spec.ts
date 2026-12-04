@@ -8,6 +8,7 @@ test.beforeEach(async ({ page }) => {
   errors.length = 0;
   page.on("console", (m) => { if (m.type() === "error" && !/status of 4\d\d/.test(m.text())) errors.push(m.text()); });
   page.on("pageerror", (e) => errors.push(String(e)));
+  await page.addInitScript(() => { if (!localStorage.getItem("source")) localStorage.setItem("source", "demo"); });
 });
 test.afterEach(() => { expect(errors, errors.join("\n")).toEqual([]); });
 
@@ -58,7 +59,7 @@ test("live run: real progress from the local model, validated trace, score uncha
   test.setTimeout(300_000);
   const before = (await (await request.get("/replay/snapshot/2020-02-24")).json()).model;
   await open(page, "#/explain?date=2020-02-24", "Ask the agents about");
-  await expect(page.getByTestId("live-notice")).toContainText("not real-time market monitoring");
+  await expect(page.getByTestId("live-notice")).toContainText("never changes the risk score");
   await page.getByRole("button", { name: /Ask the agents/ }).click();
   await expect(page.getByTestId("agent-progress")).toBeVisible();
   await expect(page.getByTestId("progress-graph")).toHaveAttribute("data-state", /running|done/, { timeout: 30_000 });

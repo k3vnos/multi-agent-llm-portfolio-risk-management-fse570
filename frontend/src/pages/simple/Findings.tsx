@@ -1,7 +1,7 @@
 import { api, type MethodRow, type Research as R } from "../../api";
 import { Details, SCard, SimpleLoading } from "../../components/simple";
 import { Card, ErrorState, Info, Pill } from "../../components/ui";
-import { fmt, methodName } from "../../format";
+import { fmt, longDate, methodName } from "../../format";
 import { G } from "../../glossary";
 import { useAsync } from "../../hooks";
 import { findings } from "../../plain";
@@ -25,6 +25,8 @@ export default function Findings() {
         <p className="text-[18px]" data-testid="finding-plain">We asked: <i>do changes in how assets influence each other give an earlier warning of market stress
           than the fear gauge (VIX)?</i> On {f.onsets} stress onsets from {f.span[0].slice(0, 4)} to {f.span[1].slice(0, 4)} — tested with only the
           information available at the time, settings fixed in advance, and scored once — <b>the answer was no</b>.</p>
+        <p className="mt-3 text-[14px] text-muted" data-testid="findings-source">These results come from our locked research run (data to {longDate(f.span[1])}) and are
+          the same in Live and Demo mode. Live mode re-runs the same models on newer data but is not a new evaluation.</p>
       </SCard>
       <SCard title="How well each signal picked out the days before stress" info={G.rocauc}>
         <p className="mb-4 text-muted">ROC-AUC: 0.5 = no better than a coin flip; 1.0 = perfect; below 0.5 is worse than chance. Thin white lines show the 95% range.
@@ -57,7 +59,7 @@ export default function Findings() {
           <ul className="list-disc space-y-2 pl-6">
             <li>Only {f.onsets} stress onsets in the test period, so the uncertainty ranges are wide.</li>
             <li>Stress periods are defined afterwards from S&amp;P 500 price swings.</li>
-            <li>This is a historical replay and a monitoring tool, not a trading signal; news data ends in June 2020.</li>
+            <li>This is a monitoring tool, not a trading signal; news data ends in June 2020.</li>
             <li>The relationships are statistical estimates of dependence, not proven cause and effect.</li>
           </ul>
         </SCard>

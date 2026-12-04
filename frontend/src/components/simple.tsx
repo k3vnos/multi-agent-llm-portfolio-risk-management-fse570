@@ -66,7 +66,7 @@ export function ScoreGauge({ score, threshold, alert }: { score: number; thresho
   );
 }
 
-/** Simple replay controls: big buttons, plain labels, and an always-visible "historical replay" notice. */
+/** Date controls: big buttons, plain labels, and an always-visible Live/Demo label. */
 export function SimpleReplay() {
   const { meta, series } = useData();
   const { date, setDate } = useRoute();
@@ -86,12 +86,16 @@ export function SimpleReplay() {
   const step = (n: number) => setDate(series.dates[Math.min(series.dates.length - 1, Math.max(0, idx + n))]);
   const big = "rounded-lg border border-line bg-panel2 px-4 py-2 text-[15px] text-ink hover:border-accent";
   const covid = meta.events.find((e) => e.label.includes("COVID"));
+  const tariff = meta.events.find((e) => e.label.includes("Tariff"));
   const bank = meta.events.find((e) => e.target === "exploratory");
+  const latest = series.dates[idx] === meta.end;
+  const label = meta.source === "demo" ? "Demo · locked research run, past data"
+    : latest ? "Live · latest market close" : "Live data · looking back";
   return (
-    <section className="rounded-2xl border border-warn/40 bg-panel p-5" data-testid="simple-replay">
+    <section className={`rounded-2xl border ${meta.source === "live" ? "border-good/40" : "border-warn/40"} bg-panel p-5`} data-testid="simple-replay">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="text-[13px] font-semibold uppercase tracking-[0.14em] text-warn">Historical replay · past data, not live</div>
+          <div className={`text-[13px] font-semibold uppercase tracking-[0.14em] ${meta.source === "live" ? "text-good" : "text-warn"}`} data-testid="replay-label">{label}</div>
           <div className="mt-1 text-[26px] font-semibold text-ink" data-testid="replay-date">{longDate(series.dates[idx])}</div>
           <div className="text-[15px] text-muted">Everything below is what was known at the market close on this date.</div>
         </div>
@@ -108,6 +112,7 @@ export function SimpleReplay() {
         <span className="text-muted">Jump to:</span>
         {covid && <button type="button" className={big} onClick={() => { setPlaying(false); setDate(covid.focus); }}>COVID-19 crash · Feb 2020</button>}
         {bank && <button type="button" className={big} onClick={() => { setPlaying(false); setDate(bank.focus); }} title={bank.note}>Regional-bank stress · Mar 2023</button>}
+        {tariff && <button type="button" className={big} onClick={() => { setPlaying(false); setDate(tariff.focus); }}>Tariff shock · Mar 2025</button>}
         <button type="button" className={big} onClick={() => { setPlaying(false); setDate(meta.end); }}>Latest data · {longDate(meta.end)}</button>
       </div>
     </section>

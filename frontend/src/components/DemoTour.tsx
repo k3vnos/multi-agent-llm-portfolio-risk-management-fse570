@@ -7,7 +7,7 @@ export interface Step { page: Page; date: string; title: string; body: string; p
 // One walkthrough of the five pages, written for someone with no background in finance, statistics or machine learning.
 export const STEPS: Step[] = [
   { page: "home", date: "2019-12-31", title: "1 · Briefing: what this app is",
-    body: "A historical replay: we step through real past market data one day at a time, as if watching on that day. Nothing is live, and this is a monitoring tool, not a trading signal. The cards answer what was happening, why the warning model did or did not alert, and what evidence supports it. The chart compares our relationship-change index (purple) with the VIX fear gauge (orange)." },
+    body: "The Briefing shows the market as known at one day's close. In Live mode it opens on the latest close; you can also step back through past days, as if watching on that day (here, the end of 2019). This is a monitoring tool, not a trading signal. The cards answer what was happening, why the warning model did or did not alert, and what evidence supports it. The chart compares our relationship-change index (purple) with the VIX fear gauge (orange)." },
   { page: "home", date: "2020-02-24", title: "2 · A real crisis: COVID-19 (Feb 2020)",
     body: "At the close of Monday 24 February 2020 the warning model's score is above its alert line, so it raises an alert. Press 'Show what happened next' to see the following three months — clearly marked as hindsight, because none of it was known that day." },
   { page: "relations", date: "2020-02-24", title: "3 · Relationships between investments",

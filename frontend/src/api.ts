@@ -1,5 +1,23 @@
 // Typed client for the local API. GET responses are cached; the only writes are starting / cancelling a live
-// local-model agent job (`live.run`, `live.cancel`), which never change a score, alert or saved result.
+// local-model agent job (`live.run`, `live.cancel`), which never change a score, alert or saved result, and starting
+// a data refresh (`refresh.start`).
+
+/** Live = newest refreshed data; Demo = the locked research run. Chosen in the header, remembered in this browser. */
+export type Source = "live" | "demo";
+const DEFAULT_SOURCE: Source = "live";
+function readSource(): Source {
+  try { const s = localStorage.getItem("source"); return s === "demo" || s === "live" ? s : DEFAULT_SOURCE; } catch { return DEFAULT_SOURCE; }
+}
+export const SOURCE: Source = readSource();
+export function setSource(s: Source) {
+  try { localStorage.setItem("source", s); } catch { /* storage blocked */ }
+  window.location.reload();
+}
+/** Adds ?source= to the requests whose answer depends on Live/Demo (everything except the locked research results). */
+function withSource(path: string): string {
+  if (!/^\/(replay|portfolio)\//.test(path) || path.startsWith("/replay/research") || path.startsWith("/replay/live")) return path;
+  return `${path}${path.includes("?") ? "&" : "?"}source=${SOURCE}`;
+}
 
 export type Level = "alert" | "unusual" | "normal";
 
@@ -7,7 +25,13 @@ export interface ReplayEvent {
   id: string; label: string; period: string; replay_start: string; focus: string;
   target: "primary" | "exploratory"; note?: string;
 }
-export interface Meta { mode: string; start: string; end: string; events: ReplayEvent[] }
+export interface Meta {
+  mode: string; start: string; end: string; events: ReplayEvent[];
+  source: Source; run_id: string; live_available: boolean; refreshed_utc: string | null;
+}
+export interface RefreshJob { state?: "running" | "done" | "failed"; step?: string | null; steps?: string[]; started_utc?: string;
+  finished_utc?: string; error?: string; data_end?: string }
+export interface LiveStatus { run_id?: string; refreshed_utc?: string; data_end?: string; job: RefreshJob }
 export interface Series {
   dates: string[]; sii: (number | null)[]; sii_pct: (number | null)[]; vix: (number | null)[];
   vix_pct: (number | null)[]; nfci: (number | null)[]; nfci_pct: (number | null)[];
@@ -71,6 +95,7 @@ export interface Research {
 const cache = new Map<string, Promise<unknown>>();
 
 export function get<T>(path: string): Promise<T> {
+  path = withSource(path);
   if (!cache.has(path)) {
     const p = fetch(path, { headers: { Accept: "application/json" } }).then(async (r) => {
       if (!r.ok) {
@@ -156,10 +181,15 @@ async function req<T>(path: string, init?: RequestInit): Promise<T> {
 export const live = {
   status: () => req<AgentStatus>("/agents/status"),
   run: (date: string, portfolio?: string | null) =>
-    req<{ job_id: string }>("/agents/run", { method: "POST", body: JSON.stringify({ date, portfolio: portfolio || null }) }),
+    req<{ job_id: string }>("/agents/run", { method: "POST", body: JSON.stringify({ date, portfolio: portfolio || null, source: SOURCE }) }),
   job: (id: string) => req<Job>(`/agents/jobs/${id}`),
   cancel: (id: string) => req<unknown>(`/agents/jobs/${id}/cancel`, { method: "POST" }),
   universe: () => get<Universe>("/portfolio/universe"),
   analyze: (spec: string, date: string) =>
     get<PortfolioAnalysis>(`/portfolio/analyze?spec=${encodeURIComponent(spec)}&date=${date}`),
+};
+
+export const refresh = {
+  status: () => req<LiveStatus>("/replay/live"),
+  start: () => req<RefreshJob>("/replay/refresh", { method: "POST" }),
 };

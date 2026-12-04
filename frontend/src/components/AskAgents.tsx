@@ -40,14 +40,14 @@ export function AskAgents({ portfolio = null }: { portfolio?: string | null }) {
     <section className="rounded-2xl border border-accent/50 bg-panel p-6" data-testid="ask-agents">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <div className="text-[13px] font-semibold uppercase tracking-[0.14em] text-accent">Optional · live AI on historical data</div>
+          <div className="text-[13px] font-semibold uppercase tracking-[0.14em] text-accent">Optional · local AI on the selected date</div>
           <h2 className="text-[22px] font-semibold text-ink">Ask the agents about {longDate(date)}</h2>
           <p className={`${big} max-w-3xl text-muted`} data-testid="live-notice">
             Runs the Graph, Macro and News agents on a local language model (Qwen 2.5 7B through Ollama, on this computer),
-            using only evidence available at the close of this past date. Each agent gives every fact a label (for example
+            using only evidence available at the close of this date. Each agent gives every fact a label (for example
             “high” or “rose sharply”); a fixed-rule validator checks each label against the numbers. You see only the labels
-            and the validator's ✓ or ✗ — no AI-written text. This is <b className="text-ink">historical</b> data, not
-            real-time market monitoring, and it never changes the risk score or alert.</p>
+            and the validator's ✓ or ✗ — no AI-written text. It explains the evidence; it never changes the risk score or
+            alert.</p>
         </div>
         <div className="flex flex-col items-end gap-2">
           <ModelBadge status={status} />
