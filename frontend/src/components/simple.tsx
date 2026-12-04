@@ -106,8 +106,8 @@ export function SimpleReplay() {
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-2 text-[15px]">
         <span className="text-muted">Jump to:</span>
-        {covid && <button type="button" className={big} onClick={() => { setPlaying(false); setDate(covid.focus!); }}>COVID-19 crash · Feb 2020</button>}
-        {bank && <button type="button" className={big} onClick={() => { setPlaying(false); setDate(bank.focus!); }} title={bank.note}>Regional-bank stress · Mar 2023</button>}
+        {covid && <button type="button" className={big} onClick={() => { setPlaying(false); setDate(covid.focus); }}>COVID-19 crash · Feb 2020</button>}
+        {bank && <button type="button" className={big} onClick={() => { setPlaying(false); setDate(bank.focus); }} title={bank.note}>Regional-bank stress · Mar 2023</button>}
         <button type="button" className={big} onClick={() => { setPlaying(false); setDate(meta.end); }}>Latest data · {longDate(meta.end)}</button>
       </div>
     </section>

@@ -4,40 +4,35 @@
 export type Level = "alert" | "unusual" | "normal";
 
 export interface ReplayEvent {
-  id: string; label: string; period: string; available: boolean; replay_start?: string; focus?: string;
-  target?: "primary" | "exploratory"; note?: string;
+  id: string; label: string; period: string; replay_start: string; focus: string;
+  target: "primary" | "exploratory"; note?: string;
 }
-export interface Meta {
-  mode: string; start: string; end: string; monitored_model: string; events: ReplayEvent[];
-  nodes: { id: string; name: string; group: string }[]; universe_etfs: string[]; graph_window: number;
-  graph_step: number; edge_threshold: number; news_coverage_end: string; status_rule: string;
-}
+export interface Meta { mode: string; start: string; end: string; events: ReplayEvent[] }
 export interface Series {
   dates: string[]; sii: (number | null)[]; sii_pct: (number | null)[]; vix: (number | null)[];
   vix_pct: (number | null)[]; nfci: (number | null)[]; nfci_pct: (number | null)[];
   model_score: (number | null)[]; model_threshold: (number | null)[]; regime_p_stress: (number | null)[];
-  model_alert: boolean[]; vix_alert: boolean[]; retrospective_stress: (number | null)[];
+  model_alert: boolean[]; retrospective_stress: (number | null)[];
 }
-export interface RecentAlert { method: string; start: string; end: string; ongoing: boolean; peak_score: number; threshold: number }
 export interface Snapshot {
   date: string; requested: string;
   status: { level: Level; summary: string; unusual: { indicator: string; percentile: number }[]; rule: string };
-  sii: { value: number | null; percentile: number | null; change_21d: number | null; spark: (number | null)[]; spark_dates: string[] };
+  sii: { value: number | null; percentile: number | null };
   regime: { p_stress: number | null; state: "calm" | "stressed" | null; basis: string };
   vix: { value: number | null; percentile: number | null; change_5d: number | null; change_5d_percentile: number | null };
   nfci: { value: number | null; percentile: number | null };
-  edge_turnover: { value: number | null; percentile: number | null; avg_4_windows: number | null };
+  edge_turnover: { value: number | null; percentile: number | null };
   model: { method: string; score: number | null; threshold: number | null; alert: boolean };
-  graph_window_end: string | null; recent_alerts: RecentAlert[];
+  graph_window_end: string | null;
 }
 export interface Edge {
   id: string; source: string; target: string; before: number; after: number; change: string; text: string;
   active: boolean; sign: string;
 }
 export interface Network {
-  date: string; window_end: string; previous_window_end: string; lag_windows: number; edge_threshold: number;
+  date: string; window_end: string; previous_window_end: string; edge_threshold: number;
   nodes: { id: string; name: string; group: string; out_degree: number; in_degree: number; changed: number }[];
-  edges: Edge[]; B0: number[][]; B0_previous: number[][]; node_order: string[]; n_active: number;
+  edges: Edge[]; n_active: number;
   counts: Record<string, number>; caveat: string;
 }
 export interface EvidenceItem {
@@ -72,11 +67,6 @@ export interface Research {
   primary: MetricsResp; exploratory: MetricsResp;
   reproducibility: { status: string; twin_run_id?: string; files: Record<string, boolean> };
 }
-export interface Episode { start: string; end: string; outcome_retrospective: string; peak_score: number }
-export interface RunsResp {
-  runs: { role: string; run_id: string; profile: string; test_span: [string, string]; audit_passed: boolean; git_sha: string; target_series: string }[];
-  explained_method: string; headline_methods: string[];
-}
 
 const cache = new Map<string, Promise<unknown>>();
 
@@ -99,15 +89,12 @@ export const api = {
   meta: () => get<Meta>("/replay/meta"),
   series: () => get<Series>("/replay/series"),
   snapshot: (d: string) => get<Snapshot>(`/replay/snapshot/${d}`),
-  network: (d: string, lag = 1) => get<Network>(`/replay/network/${d}?lag=${lag}`),
+  network: (d: string) => get<Network>(`/replay/network/${d}`),
   agents: (d: string, method?: string) => get<Agents>(`/replay/agents/${d}${method ? `?method=${encodeURIComponent(method)}` : ""}`),
   research: () => get<Research>("/replay/research"),
-  runs: () => get<RunsResp>("/runs"),
-  episodes: (runId: string, method: string) =>
-    get<{ data: { episodes: Episode[] } }>(`/runs/${runId}/alerts?method=${encodeURIComponent(method)}`),
 };
 
-// ---------------------------------------------------------------- M10: v4 agents, live runs, Portfolio Lens
+// ---------------------------------------------------------------- live agent runs, My portfolio
 export interface Fact {
   id: string; agent: string; kind: string; label: string; allowed: string[]; prompt: string; text: string;
   source: string; available: string; values: Record<string, unknown>;

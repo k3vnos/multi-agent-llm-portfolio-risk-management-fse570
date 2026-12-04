@@ -15,7 +15,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HOST=127.0.0.1
 PORT="${PORT:-8000}"
-URL="http://$HOST:$PORT/#/monitor"
+URL="http://$HOST:$PORT/"
 PIDFILE="$ROOT/outputs/logs/app.pid"
 LOG="$ROOT/outputs/logs/app.log"
 OLLAMA_PIDFILE="$ROOT/outputs/logs/ollama.pid"

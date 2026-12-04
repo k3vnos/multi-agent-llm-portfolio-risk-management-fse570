@@ -95,19 +95,3 @@ export function NetworkGraph({ net, mode, selection, onSelect, size = 460, limit
     </svg>
   );
 }
-
-export function NetworkLegend({ mode }: { mode: Mode }) {
-  const arrow = (c: string, dash?: boolean) => (
-    <svg width="22" height="8" aria-hidden><line x1="0" y1="4" x2="16" y2="4" stroke={c} strokeWidth="2.2" strokeDasharray={dash ? "3 3" : undefined} /><path d="M15,0 L22,4 L15,8 z" fill={c} /></svg>
-  );
-  const items = mode === "current"
-    ? [["Positive dependence", SIGN_COLOR.positive], ["Negative dependence", SIGN_COLOR.negative]]
-    : [["Newly appeared", CHANGE_COLOR.appeared], ["Strengthened", CHANGE_COLOR.strengthened], ["Weakened", CHANGE_COLOR.weakened],
-       ["Sign flipped", CHANGE_COLOR["sign flipped"]], ["Disappeared", CHANGE_COLOR.disappeared]];
-  return (
-    <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted">
-      {items.map(([t, c]) => <span key={t} className="flex items-center gap-1.5">{arrow(c, t === "Disappeared")}{t}</span>)}
-      <span className="flex items-center gap-1.5">thicker = stronger</span>
-    </div>
-  );
-}

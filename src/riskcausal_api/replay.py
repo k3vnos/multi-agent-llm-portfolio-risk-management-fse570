@@ -18,7 +18,7 @@ import pandas as pd
 from fastapi import APIRouter, HTTPException
 
 from riskcausal_api import describe
-from riskcausal_api.store import MERGE_GAP, Run, dashboard_config, reproducibility, runs
+from riskcausal_api.store import Run, dashboard_config, reproducibility, runs
 
 router = APIRouter(prefix="/replay", tags=["replay"])
 
@@ -138,33 +138,25 @@ def status(row: pd.Series) -> dict:
 @router.get("/meta")
 @json_safe
 def meta() -> dict:
-    r, df = _primary(), _frame()
+    df = _frame()
     onsets = [d for d in df.index[df["retrospective_onset"] == 1]]
     events = []
     for d in onsets:
         name, period = NAMED_EVENTS.get(str(d.date()), (f"Stress onset · {d:%b %Y}", f"{d:%b %Y}"))
         start = df.index[max(df.index.get_loc(d) - 25, 0)]
         events.append({"id": str(d.date()), "label": name, "period": period, "replay_start": str(start.date()),
-                       "focus": str(d.date()), "target": "primary", "available": True})
+                       "focus": str(d.date()), "target": "primary"})
     kre = runs()[dashboard_config()["runs"]["exploratory"]]
     if any(o == "2023-03-09" for o in kre.metrics["label_eval_summary"]["onsets"]):
         events.append({"id": "2023-03-09-kre", "label": "Regional banking stress (exploratory)", "period": "Mar 2023",
                        "replay_start": str(df.index[df.index.searchsorted(pd.Timestamp("2023-02-01"))].date()),
-                       "focus": "2023-03-09", "target": "exploratory", "available": True,
+                       "focus": "2023-03-09", "target": "exploratory",
                        "note": ("A stress onset only under the exploratory KRE banking-stress target; under the primary "
                                 "SPY-volatility target March 2023 is not a new onset (2022's high-volatility regime "
                                 "had not ended).")})
-    events.append({"id": "2008", "label": "Global financial crisis", "period": "2008", "available": False,
-                   "note": "Not available: the locked evaluation's test span starts in 2014."})
-    events.sort(key=lambda e: e.get("focus", "0000"))
-    G = r.graphs
+    events.sort(key=lambda e: e["focus"])
     return {"mode": "historical_replay", "start": str(df.index[0].date()), "end": str(df.index[-1].date()),
-            "monitored_model": _explained(), "events": events,
-            "nodes": [{"id": n, "name": NODE_INFO.get(n, (n, "other"))[0], "group": NODE_INFO.get(n, (n, "other"))[1]}
-                      for n in G["nodes"]],
-            "universe_etfs": list(r.config["etfs"]), "graph_window": int(r.config["graph"]["window"]),
-            "graph_step": int(r.config["graph"]["step"]), "edge_threshold": float(r.config["graph"]["edge_threshold"]),
-            "news_coverage_end": "2020-06-11", "status_rule": status(df.iloc[-1])["rule"]}
+            "events": events}
 
 
 @router.get("/series")
@@ -176,25 +168,10 @@ def series(start: str | None = None, end: str | None = None) -> dict:
     d = df.loc[lo:hi]
     cols = ["sii", "sii_pct", "vix", "vix_pct", "nfci", "nfci_pct", "model_score", "model_threshold", "regime_p_stress"]
     out = {"dates": [str(x.date()) for x in d.index], **{c: [_num(v) for v in d[c]] for c in cols},
-           "model_alert": [bool(x) for x in d["model_alert"]], "vix_alert": [bool(x) for x in d["vix_alert"]],
+           "model_alert": [bool(x) for x in d["model_alert"]],
            "retrospective_stress": [None if pd.isna(x) else int(x) for x in d["retrospective_stress"]],
            "note": "All fields are point-in-time except retrospective_stress (full-sample hindsight labels)."}
     return out
-
-
-def _recent_alerts(t: pd.Timestamp, n: int = 8) -> list[dict]:
-    from riskcausal.evaluation.metrics import alert_episodes
-
-    P = _primary().predictions
-    out = []
-    for m in (_explained(), "vix", "inst_composite"):
-        g = P[(P["method"] == m) & (P["date"] <= t)].sort_values("date").reset_index(drop=True)
-        dates = pd.DatetimeIndex(g["date"])
-        for s, e in alert_episodes(g["alert"].to_numpy(bool), MERGE_GAP):
-            out.append({"method": m, "start": str(dates[s].date()), "end": str(dates[e].date()),
-                        "ongoing": bool(dates[e] == t), "peak_score": float(g["score"].iloc[s:e + 1].max()),
-                        "threshold": float(g["threshold"].iloc[s])})
-    return sorted(out, key=lambda a: a["start"], reverse=True)[:n]
 
 
 @router.get("/snapshot/{date}")
@@ -203,34 +180,27 @@ def snapshot(date: str) -> dict:
     df = _frame()
     t = _date(date)
     row = df.loc[t]
-    i = df.index.get_loc(t)
-    spark = df.iloc[max(0, i - 62):i + 1]
-    prev = df.iloc[max(0, i - 21)]
     p = _num(row["regime_p_stress"])
     return {
         "date": str(t.date()), "requested": date, "mode": "historical_replay",
         "status": status(row),
-        "sii": {"value": _num(row["sii"]), "percentile": _num(row["sii_pct"]),
-                "change_21d": _num(row["sii"] - prev["sii"]) if not pd.isna(prev["sii"]) else None,
-                "spark_dates": [str(x.date()) for x in spark.index], "spark": [_num(v) for v in spark["sii"]]},
+        "sii": {"value": _num(row["sii"]), "percentile": _num(row["sii_pct"])},
         "regime": {"p_stress": p, "state": None if p is None else ("stressed" if p > 0.5 else "calm"),
                    "basis": "filtered Markov-switching probability on SPY realised volatility, data up to this date"},
         "vix": {"value": _num(row["vix"]), "percentile": _num(row["vix_pct"]),
                 "change_5d": _num(row["vix_chg_5d"]), "change_5d_percentile": _num(row["vix_chg_5d_pct"])},
         "nfci": {"value": _num(row["nfci"]), "percentile": _num(row["nfci_pct"])},
-        "edge_turnover": {"value": _num(row["edge_turnover"]), "percentile": _num(row["edge_turnover_pct"]),
-                          "avg_4_windows": _num(row["edge_turnover_ma4"])},
+        "edge_turnover": {"value": _num(row["edge_turnover"]), "percentile": _num(row["edge_turnover_pct"])},
         "model": {"method": _explained(), "score": _num(row["model_score"]),
                   "threshold": _num(row["model_threshold"]), "alert": bool(row["model_alert"])},
         "graph_window_end": None if pd.isna(row["graph_window_end"]) else str(pd.Timestamp(row["graph_window_end"]).date()),
-        "recent_alerts": _recent_alerts(t),
     }
 
 
 @router.get("/network/{date}")
 @json_safe
-def network(date: str, lag: int = 1) -> dict:
-    """Estimated directed-dependence graph used at D and its change vs the window `lag` steps earlier."""
+def network(date: str) -> dict:
+    """Estimated directed-dependence graph used at D and its change vs the previous window (one week earlier)."""
     r, df = _primary(), _frame()
     t = _date(date)
     we = df.loc[t, "graph_window_end"]
@@ -238,8 +208,7 @@ def network(date: str, lag: int = 1) -> dict:
         raise HTTPException(404, "no graph window available")
     G = r.graphs
     w = G["ends"].get_loc(pd.Timestamp(we))
-    lag = max(1, min(int(lag), 12))
-    wp = max(w - lag, 0)
+    wp = max(w - 1, 0)
     nodes, B, Bp = G["nodes"], G["B"][w, 0], G["B"][wp, 0]
     thr = float(r.config["graph"]["edge_threshold"])
     edges = []
@@ -259,9 +228,7 @@ def network(date: str, lag: int = 1) -> dict:
                       "out_degree": len(out_e), "in_degree": len(in_e),
                       "changed": sum(1 for e in edges if n in (e["source"], e["target"]) and _material(e))})
     return {"date": str(t.date()), "window_end": str(G["ends"][w].date()), "previous_window_end": str(G["ends"][wp].date()),
-            "lag_windows": lag, "edge_threshold": thr, "nodes": stats, "edges": edges,
-            "B0": B.round(4).tolist(), "B0_previous": Bp.round(4).tolist(), "node_order": nodes,
-            "n_active": sum(e["active"] for e in edges),
+            "edge_threshold": thr, "nodes": stats, "edges": edges, "n_active": sum(e["active"] for e in edges),
             "counts": {k: sum(e["change"] == k for e in edges) for k in
                        ("appeared", "disappeared", "sign flipped", "strengthened", "weakened")},
             "caveat": ("Arrows are estimated directed statistical dependence from VarLiNGAM on the previous "
