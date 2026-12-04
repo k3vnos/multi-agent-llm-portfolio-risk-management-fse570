@@ -32,6 +32,19 @@ test("COVID date: alert explained with score above the alert line", async ({ pag
   await expect(page.getByTestId("evidence-rows")).toContainText("8 headlines");
 });
 
+test("briefing chart: hindsight only on request, clearly marked, and clicking the chart moves the date", async ({ page }) => {
+  await open(page, "#/home?date=2020-02-24", "What the data showed that day");
+  await expect(page.getByTestId("hindsight-note")).toHaveCount(0);
+  await page.getByRole("button", { name: "Show what happened next" }).click();
+  await expect(page.getByTestId("hindsight-note")).toContainText("None of this was known");
+  await page.getByRole("button", { name: "Hide what happened next" }).click();
+  await expect(page.getByTestId("hindsight-note")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /2008/ })).toHaveCount(0);
+  const box = (await page.getByTestId("stress-chart").boundingBox())!;
+  await page.mouse.click(box.x + box.width * 0.3, box.y + box.height / 2);
+  await expect(page).not.toHaveURL(/date=2020-02-24/);
+});
+
 test("there is one mode: five pages, no mode toggle, and the date follows every page", async ({ page }) => {
   await open(page, "#/home?date=2020-02-24", "What the data showed that day");
   await expect(page.getByRole("button", { name: "Advanced" })).toHaveCount(0);
