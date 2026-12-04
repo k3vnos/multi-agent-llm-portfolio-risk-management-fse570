@@ -4,22 +4,20 @@ import { useRoute } from "../state";
 
 export interface Step { page: Page; date: string; title: string; body: string; pf?: string }
 
-// Simple Mode walkthrough: written for someone with no background in finance, statistics or machine learning.
+// One walkthrough of the five pages, written for someone with no background in finance, statistics or machine learning.
 export const STEPS: Step[] = [
-  { page: "home", date: "2019-12-31", title: "1 · What this app is",
-    body: "We replay real market data from the past, one day at a time, as if we were watching on that day. Nothing here is live. The screen answers three questions: what is happening, why our warning model did or did not raise an alert, and what evidence supports that." },
+  { page: "home", date: "2019-12-31", title: "1 · Briefing: what this app is",
+    body: "A historical replay: we step through real past market data one day at a time, as if watching on that day. Nothing is live, and this is a monitoring tool, not a trading signal. The cards answer what was happening, why the warning model did or did not alert, and what evidence supports it. The chart compares our relationship-change index (purple) with the VIX fear gauge (orange)." },
   { page: "home", date: "2020-02-24", title: "2 · A real crisis: COVID-19 (Feb 2020)",
-    body: "Looking back, our stress labels mark 21 February 2020 as the start of a stress period. Here, at the close of Monday 24 February, the warning model's score is above its alert line, so it raises an alert — and the market mood is judged 'stressed'. Press 'Play forward' to watch the following weeks." },
-  { page: "home", date: "2020-02-24", title: "3 · The idea we tested",
-    body: "Our idea: when the way investments influence each other starts to rearrange, trouble may be coming. The chart compares our 'relationship-change index' (purple) with the market's standard fear gauge, the VIX (orange). If our idea worked, purple would usually rise first." },
-  { page: "relations", date: "2020-02-24", title: "4 · Relationships between investments",
-    body: "Each circle is a type of investment; arrows show which ones help explain the others' moves, estimated from two years of past data. By default we show only the 5 biggest changes this week. These are statistical estimates, not proof of cause and effect." },
-  { page: "portfolio", date: "2020-03-16", pf: "SPY:60,IEF:40", title: "5 · Your portfolio in the crash",
-    body: "An example portfolio: 60% US stocks, 40% government bonds, as of 16 March 2020. Using only prices up to that day, it shows how much it swung, its worst fall, which holding carried the risk (stocks did; bonds offset part of it) and which relationships around your holdings changed. An exploratory extra, not advice." },
-  { page: "explain", date: "2020-03-16", pf: "SPY:60,IEF:40", title: "6 · Ask the AI agents",
-    body: "Press '▶ Ask the agents'. Three AI agents — relationships, economic indicators, news — run on this computer and read only what was known that day, plus your portfolio; a fourth combines them. Every statement is checked against the numbers: you see what passed (✓), what was rejected (✗) and who had no data. It explains the past; it never changes the alert." },
-  { page: "findings", date: "2020-03-16", title: "7 · What we found",
-    body: "Tested honestly on 21 stress episodes (2014–2026), our indicator did not give earlier or better warnings than the standard fear gauge, and adding it to standard data did not help. That negative result is the main finding." },
+    body: "At the close of Monday 24 February 2020 the warning model's score is above its alert line, so it raises an alert. Press 'Show what happened next' to see the following three months — clearly marked as hindsight, because none of it was known that day." },
+  { page: "relations", date: "2020-02-24", title: "3 · Relationships between investments",
+    body: "Each circle is a type of investment; an arrow means moves in one help explain same-day moves in the other, estimated from the previous two years. 'Biggest changes' shows the 5 links that changed most this week; 'All current links' shows the whole network. Arrows show estimated dependence, not proven cause." },
+  { page: "portfolio", date: "2020-03-16", pf: "SPY:60,IEF:40", title: "4 · My portfolio (exploratory)",
+    body: "An example portfolio: 60% US stocks, 40% government bonds, on 16 March 2020. Using only prices up to that day it shows how much it swung, its bad-day loss (VaR 95%), its worst fall, which holding carried the risk (stocks did; bonds offset part of it) and which network links around the holdings changed. Not advice." },
+  { page: "explain", date: "2020-03-16", pf: "SPY:60,IEF:40", title: "5 · AI agents",
+    body: "The main output is a rule-based briefing: every sentence comes from fixed rules over that day's numbers. Optionally, three AI agents running on this computer label the same facts, and a validator checks each label against the numbers (✓ or ✗). We show only the labels, never AI-written text." },
+  { page: "findings", date: "2020-03-16", title: "6 · What we found",
+    body: "Tested on every stress onset from 2014 to 2026, using only information available at the time, our new signal did not beat the VIX, and adding it to standard market data did not help. That negative result is the main finding." },
 ];
 
 export function DemoTour({ step, setStep, onClose }: { step: number; setStep: (n: number) => void; onClose: () => void }) {
