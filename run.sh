@@ -7,9 +7,11 @@
 #   ./run.sh open      open the app in the default browser
 #   ./run.sh rebuild   force a fresh UI build, then restart
 #   ./run.sh test      backend tests + frontend unit tests (+ browser tests if the server is running)
+#   ./run.sh refresh   Live mode: download the newest data and re-run the models (about 15–20 min, after the close)
+#   ./run.sh schedule  refresh automatically every weekday at 18:00 local time (macOS launchd); unschedule = undo
 # "Ask the agents" needs the local Ollama server (free, on this Mac). If Ollama is installed but not running, start
 # launches it on 127.0.0.1 and stop shuts it down again; an Ollama you started yourself is left alone. Without
-# Ollama the app still works and shows the saved explanations.
+# Ollama the app still works and shows the rule-based briefing.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -20,6 +22,8 @@ PIDFILE="$ROOT/outputs/logs/app.pid"
 LOG="$ROOT/outputs/logs/app.log"
 OLLAMA_PIDFILE="$ROOT/outputs/logs/ollama.pid"
 PY="$ROOT/.venv/bin/python"
+JOB=local.fse570.live-refresh
+PLIST="$HOME/Library/LaunchAgents/$JOB.plist"
 
 say() { printf '\033[1;35m▸\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31m✗ %s\033[0m\n' "$*" >&2; exit 1; }
@@ -44,7 +48,7 @@ ollama_up() { curl -fsS "http://127.0.0.1:11434/api/version" >/dev/null 2>&1; }
 
 ollama_start() {
   if ollama_up; then say "Local AI model server (Ollama) already running."; return; fi
-  if ! command -v ollama >/dev/null; then say "Ollama not installed: live 'Ask the agents' is off; saved explanations are shown."; return; fi
+  if ! command -v ollama >/dev/null; then say "Ollama not installed: live 'Ask the agents' is off; the rule-based briefing is shown."; return; fi
   say "Starting the local AI model server (Ollama, 127.0.0.1 only)…"
   ( OLLAMA_HOST=127.0.0.1:11434 nohup ollama serve </dev/null >>"$ROOT/outputs/logs/ollama_serve.log" 2>&1 &
     echo $! >"$OLLAMA_PIDFILE" ) </dev/null >/dev/null 2>&1
@@ -98,11 +102,50 @@ stop() {
   say "Stopped."
 }
 
+refresh() {
+  check
+  mkdir -p "$ROOT/outputs/logs"
+  say "Refreshing live data: download, then re-run the models with the locked settings (about 15–20 minutes)…"
+  ( cd "$ROOT" && "$PY" -m riskcausal_api.refresh 2>&1 | tee -a "$ROOT/outputs/logs/refresh.log" ) \
+    && say "Live data refreshed. Reload the app." || die "Refresh failed — see outputs/logs/refresh.log"
+}
+
+schedule() {
+  mkdir -p "$HOME/Library/LaunchAgents" "$ROOT/outputs/logs"
+  local days="" d
+  for d in 1 2 3 4 5; do
+    days+="<dict><key>Weekday</key><integer>$d</integer><key>Hour</key><integer>18</integer><key>Minute</key><integer>0</integer></dict>"
+  done
+  cat >"$PLIST" <<PLIST_END
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>$JOB</string>
+  <key>ProgramArguments</key><array><string>$PY</string><string>-m</string><string>riskcausal_api.refresh</string></array>
+  <key>WorkingDirectory</key><string>$ROOT</string>
+  <key>StartCalendarInterval</key><array>$days</array>
+  <key>StandardOutPath</key><string>$ROOT/outputs/logs/refresh.log</string>
+  <key>StandardErrorPath</key><string>$ROOT/outputs/logs/refresh.log</string>
+</dict></plist>
+PLIST_END
+  launchctl bootout "gui/$(id -u)/$JOB" 2>/dev/null || true
+  launchctl bootstrap "gui/$(id -u)" "$PLIST"
+  say "Live data will refresh every weekday at 18:00 (after the US close; runs on wake if the Mac was asleep)."
+  say "Undo with: ./run.sh unschedule"
+}
+
+unschedule() {
+  launchctl bootout "gui/$(id -u)/$JOB" 2>/dev/null || true
+  rm -f "$PLIST"
+  say "Automatic refresh removed."
+}
+
 status() {
-  if ollama_up; then say "Local AI model server (Ollama): running"; else say "Local AI model server (Ollama): not running (saved explanations only)"; fi
+  if ollama_up; then say "Local AI model server (Ollama): running"; else say "Local AI model server (Ollama): not running (rule-based briefing only)"; fi
   if running; then say "Running (pid $(cat "$PIDFILE")) at $URL"
   elif [[ -n "$(ours)" ]]; then say "A server is running without a pid file (pid $(ours | tr '\n' ' ')). Use ./run.sh restart."
   else say "Not running. Start with: ./run.sh start"; fi
+  if [[ -f "$PLIST" ]]; then say "Automatic live refresh: weekdays 18:00"; else say "Automatic live refresh: off (./run.sh schedule)"; fi
 }
 
 case "${1:-start}" in
@@ -112,10 +155,13 @@ case "${1:-start}" in
   status) status ;;
   open) open "$URL" ;;
   rebuild) stop; build; start ;;
+  refresh) refresh ;;
+  schedule) schedule ;;
+  unschedule) unschedule ;;
   test)
     check
     "$ROOT/.venv/bin/pytest" -q
     ( cd "$ROOT/frontend" && npm test --silent )
     if running; then ( cd "$ROOT/frontend" && npx playwright test ); else say "Server not running: skipping browser tests (./run.sh start first)."; fi ;;
-  *) echo "usage: ./run.sh {start|stop|restart|status|open|rebuild|test}"; exit 1 ;;
+  *) echo "usage: ./run.sh {start|stop|restart|status|open|rebuild|test|refresh|schedule|unschedule}"; exit 1 ;;
 esac
