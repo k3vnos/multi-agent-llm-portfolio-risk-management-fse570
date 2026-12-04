@@ -383,10 +383,7 @@ def research() -> dict:
     cfg = dashboard_config()["runs"]
     prim = metrics_ep(cfg["primary"])
     expl = metrics_ep(cfg["exploratory"])
-    M = runs()[cfg["primary"]].metrics
-    ev = M["by_rule"][M["primary_rule"]]["common_span_metrics"]
-    leads = {m: [x for x in v["event"]["lead_times"] if x is not None] for m, v in ev.items()}
-    return {"primary": prim, "exploratory": expl, "lead_times": leads,
+    return {"primary": prim, "exploratory": expl,
             "reproducibility": reproducibility(),
             "conclusion": ("In the locked full-profile evaluation (2014–2026, 21 stress onsets) the graph-instability "
                            "measures did not give earlier or better warning than the VIX level, and adding them to "

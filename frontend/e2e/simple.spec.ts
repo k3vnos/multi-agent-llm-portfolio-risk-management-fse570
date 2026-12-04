@@ -80,14 +80,24 @@ test("AI agents: rule-based briefing first, reliability card, no AI-written draf
   await expect(page.getByTestId("agent-summaries")).toContainText("missing data, not 'no news'");
 });
 
-test("what we found: plain result and locked numbers", async ({ page, request }) => {
-  await open(page, "#/findings", "Important limitations");
+test("what we found: six methods with the run's numbers, full results behind one expander", async ({ page, request }) => {
+  await open(page, "#/findings", "Limitations");
+  await expect(page.getByText("Our new signal did not beat the VIX.")).toBeVisible();
   await expect(page.getByTestId("finding-plain")).toContainText("the answer was no");
   const r = await (await request.get("/replay/research")).json();
-  for (const m of ["vix", "bayes_logit:controls", "bayes_logit:combined", "inst_composite", "bayes_logit:instability"]) {
-    const v = r.primary.data.methods.find((x: { method: string }) => x.method === m).roc_auc.toFixed(2);
-    await expect(page.getByTestId("finding-bars").locator(`[data-method="${m}"]`)).toContainText(v);
+  const six = ["vix", "bayes_logit:controls", "dcc_var", "bayes_logit:combined", "inst_composite", "bayes_logit:instability"];
+  await expect(page.getByTestId("finding-table").locator("tbody tr")).toHaveCount(6);
+  for (const m of six) {
+    const row = r.primary.data.methods.find((x: { method: string }) => x.method === m);
+    await expect(page.getByTestId("finding-bars").locator(`[data-method="${m}"]`)).toContainText(row.roc_auc.toFixed(2));
+    await expect(page.getByTestId("finding-table").locator(`[data-method="${m}"]`)).toContainText(`${row.n_detected} of ${row.n_onsets}`);
   }
+  await expect(page.getByTestId("track-record")).toHaveCount(0);
+  await page.getByRole("button", { name: /Full results/ }).click();
+  await expect(page.getByTestId("track-record").locator("tbody tr")).toHaveCount(14);
+  await expect(page.getByTestId("differences")).toBeVisible();
+  await expect(page.getByTestId("exploratory")).toBeVisible();
+  await expect(page.getByTestId("audit")).not.toContainText("fail");
 });
 
 test("simple guided demo walks seven plain-language steps", async ({ page }) => {

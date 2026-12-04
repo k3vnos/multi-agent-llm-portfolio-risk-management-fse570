@@ -69,7 +69,7 @@ export interface MetricsResp {
           label_summary: { onsets: string[]; stress_share: number; regime_annualised_vol: number[] } };
 }
 export interface Research {
-  primary: MetricsResp; exploratory: MetricsResp; lead_times: Record<string, number[]>;
+  primary: MetricsResp; exploratory: MetricsResp;
   reproducibility: { status: string; twin_run_id?: string; files: Record<string, boolean> }; conclusion: string;
 }
 export interface Episode { start: string; end: string; outcome_retrospective: string; peak_score: number }
