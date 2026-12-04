@@ -152,8 +152,7 @@ export interface PortfolioLink { id: string; source: string; target: string; bef
 export interface PortfolioAnalysis {
   date: string; spec: string; label: string; data_through: string; n_sessions: number;
   metrics: { return_21d: number; return_21d_pct: number | null; return_252d: number; vol_63d: number; vol_63d_pct: number | null;
-    vol_252d: number; var95_hist: number; cvar95_hist: number; var95_param: number; max_drawdown_252d: number;
-    avg_comovement_63d: number | null; avg_comovement_prev_63d: number | null };
+    vol_252d: number; var95_hist: number; max_drawdown_252d: number };
   holdings: Holding[];
   network: { window_end: string; previous_window_end: string; nodes: Record<string, string[]>; not_in_graph: string[];
     links: PortfolioLink[]; n_links: number; weight_on_changed_nodes: number };

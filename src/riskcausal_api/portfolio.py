@@ -7,13 +7,10 @@ or any locked metric.
 Definitions (all from saved daily log returns of adjusted closes, converted to simple returns):
 - portfolio daily return = Σ w_i r_i with weights reset to the targets every day (daily rebalancing);
 - volatility = sample standard deviation of daily portfolio returns × √252, over the last 63 / 252 sessions;
-- historical VaR95 / CVaR95 (1 day) = the 5th-percentile daily loss / mean loss beyond it, last 252 sessions;
-- parametric VaR95 (1 day) = 1.645 × daily σ from the 63-session covariance (normal approximation, mean ignored);
+- historical VaR95 (1 day) = the 5th-percentile daily loss over the last 252 sessions;
 - max drawdown = largest peak-to-trough fall of the portfolio value over the last 252 sessions;
 - risk contribution (Euler) of holding i = w_i (Σw)_i / (wᵀΣw) on the 63-session covariance; contributions sum to
   100% and show which holdings account for the portfolio's variance;
-- average pairwise co-movement = mean Pearson correlation between holdings over the last 63 sessions, compared with
-  the 63 sessions that ended 63 sessions earlier;
 - network links: holdings are mapped to the 10 asset nodes of the estimated directed-dependence graph (documented
   proxies for ETFs that are not graph nodes) and changed links touching those nodes are listed.
 """
@@ -30,7 +27,7 @@ from riskcausal_api.replay import _date, _material, json_safe, network
 
 router = APIRouter(prefix="/portfolio", tags=["portfolio (exploratory)"])
 
-ANN, Z95 = np.sqrt(252), 1.6448536269514722
+ANN = np.sqrt(252)
 W_SHORT, W_LONG, MIN_OBS = 63, 252, 60
 NAMES = {"SPY": "S&P 500", "QQQ": "Nasdaq 100", "IWM": "US small caps", "EFA": "Developed ex-US stocks",
          "EEM": "Emerging-market stocks", "XLF": "Financials", "XLK": "Technology", "XLE": "Energy",
@@ -134,10 +131,6 @@ def analyze(spec: str, date: str, R: pd.DataFrame | None = None, net: dict | Non
     vol63_series = p.rolling(W_SHORT).std() * ANN
     ret21 = (1 + p).rolling(21).apply(np.prod, raw=True) - 1
     q = float(np.quantile(last, 0.05))
-    corr_now = sub.iloc[-W_SHORT:].corr().to_numpy()
-    corr_then = sub.iloc[-2 * W_SHORT:-W_SHORT].corr().to_numpy()
-    iu = np.triu_indices(len(w), 1)
-    avg_c = (float(np.nanmean(corr_now[iu])), float(np.nanmean(corr_then[iu]))) if len(w) > 1 else (None, None)
     vol_each = sub.iloc[-W_SHORT:].std() * ANN
     holdings = []
     for k in w:
@@ -168,11 +161,8 @@ def analyze(spec: str, date: str, R: pd.DataFrame | None = None, net: dict | Non
             "return_252d": round(float((1 + last).prod() - 1) * 100, 2),
             "vol_63d": round(float(vol63_series.iloc[-1]) * 100, 2), "vol_63d_pct": _pct(vol63_series),
             "vol_252d": round(float(last.std() * ANN) * 100, 2),
-            "var95_hist": round(-q * 100, 2), "cvar95_hist": round(-float(last[last <= q].mean()) * 100, 2),
-            "var95_param": round(Z95 * float(np.sqrt(ws @ cov @ ws)) * 100, 2),
+            "var95_hist": round(-q * 100, 2),
             "max_drawdown_252d": round(max_drawdown(last) * 100, 2),
-            "avg_comovement_63d": None if avg_c[0] is None else round(avg_c[0], 3),
-            "avg_comovement_prev_63d": None if avg_c[1] is None else round(avg_c[1], 3),
         },
         "holdings": holdings,
         "network": {"window_end": net["window_end"], "previous_window_end": net["previous_window_end"],
