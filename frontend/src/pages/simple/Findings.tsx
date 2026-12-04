@@ -4,10 +4,8 @@ import { ErrorState } from "../../components/ui";
 import { G } from "../../glossary";
 import { useAsync } from "../../hooks";
 import { findings } from "../../plain";
-import { useRoute } from "../../state";
 
 export default function Findings() {
-  const { go } = useRoute();
   const r = useAsync(() => api.research(), []);
   if (r.error) return <ErrorState message={r.error} />;
   if (!r.data) return <SimpleLoading />;
@@ -56,7 +54,6 @@ export default function Findings() {
           frozen before the final test. An automated audit checked that no future information leaked in (0 violations), and
           re-running the whole evaluation reproduced it exactly.</p>
       </Details>
-      <button type="button" onClick={() => go("research")} className="text-[16px] font-medium text-accent hover:underline">See all technical results (Advanced Mode) →</button>
     </div>
   );
 }

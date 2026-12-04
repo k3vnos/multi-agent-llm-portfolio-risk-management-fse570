@@ -13,10 +13,9 @@ async function open(page: Page, hash: string, ready: string) {
   await expect(page.getByText(ready).first()).toBeVisible({ timeout: 20_000 });
 }
 
-test("Simple Mode is the default and answers the three questions with the saved numbers", async ({ page, request }) => {
+test("the briefing is the start page and answers the three questions with the saved numbers", async ({ page, request }) => {
   await page.goto(`/?t=${Date.now()}`);
   await expect(page.getByTestId("three-questions")).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByRole("button", { name: "Simple", pressed: true })).toBeVisible();
   for (const q of ["1 · What is happening?", "2 · Why alert or no alert?", "3 · What evidence supports it?"])
     await expect(page.getByText(q)).toBeVisible();
   const meta = await (await request.get("/replay/meta")).json();
@@ -33,14 +32,13 @@ test("COVID date: alert explained with score above the alert line", async ({ pag
   await expect(page.getByTestId("evidence-rows")).toContainText("8 headlines");
 });
 
-test("switching modes keeps the date and lands on the matching page", async ({ page }) => {
+test("there is one mode: five pages, no mode toggle, and the date follows every page", async ({ page }) => {
   await open(page, "#/home?date=2020-02-24", "What the data showed that day");
-  await page.getByRole("button", { name: "Advanced" }).click();
-  await expect(page).toHaveURL(/#\/monitor\?date=2020-02-24/);
-  await expect(page.getByText("What moved this month")).toBeVisible();
-  await page.getByRole("button", { name: "Relationship network" }).click();
-  await page.getByRole("button", { name: "Simple" }).click();
-  await expect(page).toHaveURL(/#\/relations\?date=2020-02-24/);
+  await expect(page.getByRole("button", { name: "Advanced" })).toHaveCount(0);
+  for (const [name, hash] of [["Relationships", "relations"], ["My portfolio", "portfolio"], ["AI agents", "explain"], ["What we found", "findings"], ["Briefing", "home"]]) {
+    await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`#/${hash}\\?date=2020-02-24`));
+  }
 });
 
 test("relationships: top 5 changes by default, all on request, inspect a change", async ({ page }) => {

@@ -43,7 +43,7 @@ test("portfolio editor: example, validation, weights must total 100%", async ({ 
 });
 
 test("portfolio numbers on screen equal the point-in-time API", async ({ page, request }) => {
-  await open(page, "#/lens?date=2020-03-16&pf=SPY:60,IEF:40", "Which holdings carry the risk?");
+  await open(page, "#/portfolio?date=2020-03-16&pf=SPY:60,IEF:40", "Which holdings carry the risk?");
   const a = await (await request.get("/portfolio/analyze?spec=SPY:60,IEF:40&date=2020-03-16")).json();
   expect(a.data_through).toBe("2020-03-16");
   await expect(page.getByTestId("m-vol")).toContainText(`${a.metrics.vol_63d.toFixed(1)}%`);
@@ -51,14 +51,13 @@ test("portfolio numbers on screen equal the point-in-time API", async ({ page, r
   await expect(page.getByTestId("m-dd")).toContainText(`${a.metrics.max_drawdown_252d.toFixed(1)}%`);
   await expect(page.getByTestId("risk-sentences")).toContainText(`${a.holdings[0].risk_share.toFixed(0)}%`);
   await expect(page.getByTestId("portfolio-network")).toContainText("not causal effects");
-  await expect(page.getByTestId("ask-agents")).toContainText("Include my portfolio");
 });
 
 test("saved agent trace shows inputs, confirmed and rejected statements, and synthesis", async ({ page, request }) => {
   const saved = await (await request.get("/agents/saved/2020-01-10")).json();
   test.skip(!saved.record, "saved v4 explanations not generated yet");
   await page.route("**/agents/status", (r) => r.fulfill({ json: { available: false, model: "qwen2.5:7b", reason: "test: model off", busy: false, notice: "", fallback: "" } }));
-  await open(page, "#/agents?date=2020-01-10", "Ask the agents about");
+  await open(page, "#/explain?date=2020-01-10", "Ask the agents about");
   await expect(page.getByTestId("model-status")).toContainText("not running");
   await expect(page.getByRole("button", { name: /Ask the agents/ })).toBeDisabled();
   const tr = page.getByTestId("saved-explanation").getByTestId("agent-trace");
@@ -98,7 +97,7 @@ test("live run: real progress from the local model, validated trace, score uncha
 test("live run can be cancelled", async ({ page }) => {
   test.skip(!(await modelReady(page)), "Ollama is not running locally");
   test.setTimeout(120_000);
-  await open(page, "#/agents?date=2019-12-03", "Ask the agents about");
+  await open(page, "#/explain?date=2019-12-03", "Ask the agents about");
   await page.getByRole("button", { name: /Ask the agents/ }).click();
   await expect(page.getByTestId("progress-graph")).toHaveAttribute("data-state", "running", { timeout: 30_000 });
   await page.getByRole("button", { name: "■ Cancel" }).click();
@@ -118,7 +117,7 @@ test("COVID-19 journey: portfolio -> date -> risk -> agents -> trace", async ({ 
   await expect(page.getByTestId("portfolio-metrics")).toContainText("Mar 16, 2020");
   await expect(page.getByTestId("m-vol")).toContainText("unusually high");
   await expect(page.getByTestId("risk-sentences")).toContainText("SPY");
-  await page.getByRole("button", { name: "Ask the AI agents" }).click();
+  await page.getByRole("button", { name: "AI agents", exact: true }).click();
   await expect(page).toHaveURL(/#\/explain\?date=2020-03-16&pf=SPY:60,IEF:40/);
   await expect(page.getByTestId("ask-agents")).toContainText("Include my portfolio");
   if (!live) return;

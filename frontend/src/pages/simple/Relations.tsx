@@ -12,7 +12,7 @@ import { useRoute } from "../../state";
 const TOP = 5;
 
 export default function Relations() {
-  const { date, go } = useRoute();
+  const { date } = useRoute();
   const [all, setAll] = useState(false);
   const [mode, setMode] = useState<Mode>("change");
   const [sel, setSel] = useState<Selection>(null);
@@ -56,7 +56,6 @@ export default function Relations() {
                 </div>
               )}
               <p className="text-[15px] text-warn">These estimates are noisy: re-estimating the same period on slightly different data changes many links, so treat single changes with caution.</p>
-              <button type="button" onClick={() => go("network")} className="text-[15px] font-medium text-accent hover:underline">Open the full technical network view →</button>
             </div>
           </div>
         )}

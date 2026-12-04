@@ -1,21 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 
-export const SIMPLE_PAGES = ["home", "relations", "portfolio", "explain", "findings"] as const;
-export const ADVANCED_PAGES = ["monitor", "timeline", "network", "alerts", "lens", "agents", "research"] as const;
-export const PAGES = [...SIMPLE_PAGES, ...ADVANCED_PAGES] as const;
+export const PAGES = ["home", "relations", "portfolio", "explain", "findings"] as const;
 export type Page = (typeof PAGES)[number];
-export type Mode = "simple" | "advanced";
 
-/** The mode is a property of the page, so every URL (including all existing advanced ones) is stable. */
-export const modeOf = (p: Page): Mode => ((SIMPLE_PAGES as readonly string[]).includes(p) ? "simple" : "advanced");
-/** Switching mode keeps the date and lands on the matching page. */
-export const COUNTERPART: Record<Page, Page> = {
-  home: "monitor", relations: "network", portfolio: "lens", explain: "agents", findings: "research",
-  monitor: "home", timeline: "home", network: "relations", alerts: "explain", lens: "portfolio", agents: "explain",
-  research: "findings",
-};
-
-/** `pf` is the exploratory Portfolio Lens portfolio, e.g. "SPY:60,IEF:40" — kept in the URL so it follows every page. */
+/** `pf` is the exploratory portfolio
+, e.g. "SPY:60,IEF:40" — kept in the URL so it follows every page. */
 interface Route { page: Page; date: string | null; alert: string | null; pf: string | null }
 
 function parse(hash: string): Route {
