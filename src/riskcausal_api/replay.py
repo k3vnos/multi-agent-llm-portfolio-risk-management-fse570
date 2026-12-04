@@ -377,14 +377,11 @@ def agents(date: str, method: str | None = None) -> dict:
 @router.get("/research")
 @json_safe
 def research() -> dict:
-    """Locked research results for the Research section (unchanged artifacts; read-only)."""
+    """Saved research results for the What we found page (unchanged artifacts; read-only)."""
     from riskcausal_api.main import metrics as metrics_ep
 
     cfg = dashboard_config()["runs"]
     prim = metrics_ep(cfg["primary"])
     expl = metrics_ep(cfg["exploratory"])
     return {"primary": prim, "exploratory": expl,
-            "reproducibility": reproducibility(),
-            "conclusion": ("In the locked full-profile evaluation (2014–2026, 21 stress onsets) the graph-instability "
-                           "measures did not give earlier or better warning than the VIX level, and adding them to "
-                           "standard controls did not improve the model.")}
+            "reproducibility": reproducibility()}

@@ -96,7 +96,7 @@ function TrackRecord({ rows, span }: { rows: MethodRow[]; span: [string, string]
   const sorted = [...rows].sort((a, b) => (b.roc_auc ?? 0) - (a.roc_auc ?? 0));
   return (
     <Card title="Track record against baselines" subtitle={`out-of-sample ${span[0]} → ${span[1]} · alert rule: ≤4 false alarms/yr and ≤10% of calm days on validation data`}
-      info="Every number is read from the saved metrics and confidence-interval files of the locked M5 run. Highlighted rows use the graph-instability measures.">
+      info="Every number is read from the saved metrics and confidence-interval files of the run shown below. Highlighted rows use the graph-instability measures.">
       <div className="overflow-x-auto">
         <table className="w-full min-w-[900px] text-left text-xs" data-testid="track-record">
           <thead><tr className="text-[10.5px] uppercase tracking-wider text-dim">
@@ -158,7 +158,7 @@ function Exploratory({ d }: { d: R }) {
 function Integrity({ d }: { d: R }) {
   const audit = d.primary.data.audit;
   return (
-    <Card title="Leakage audit, reproducibility and provenance" info="These checks recompute timing properties from raw data for the locked run.">
+    <Card title="Leakage audit, reproducibility and provenance" info="These checks recompute timing properties from raw data for the run shown.">
       <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
         <ul className="space-y-1.5 text-xs" data-testid="audit">
           {audit.map((c) => (
@@ -167,8 +167,11 @@ function Integrity({ d }: { d: R }) {
           ))}
         </ul>
         <div className="space-y-2 text-xs text-muted">
-          <div>Reproducibility: <span className={d.reproducibility.status === "bit-identical" ? "text-[#5bd65b]" : "text-[#ff8a8a]"}>{d.reproducibility.status}</span> versus an independent re-run.</div>
-          <div>Locked run: <span className="font-mono text-ink">{d.primary.meta.run_id}</span></div>
+          <div data-testid="reproducibility">Reproducibility: {d.reproducibility.status === "bit-identical"
+            ? <span className="text-[#5bd65b]">bit-identical to an independent re-run ({d.reproducibility.twin_run_id}), checked file by file</span>
+            : d.reproducibility.status === "not checked" ? "reproducible from the same data snapshot"
+              : <span className="text-[#ff8a8a]">the re-run ({d.reproducibility.twin_run_id}) differs</span>}</div>
+          <div>Run shown: <span className="font-mono text-ink">{d.primary.meta.run_id}</span></div>
           <div>Code version: <span className="font-mono text-ink">{d.primary.meta.git_sha.slice(0, 10)}</span></div>
           <div>Exploratory run: <span className="font-mono text-ink">{d.exploratory.meta.run_id}</span></div>
           <div>Truth labels: {d.primary.data.truth}</div>

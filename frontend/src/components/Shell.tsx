@@ -69,8 +69,8 @@ export function Footer() {
       <span className="text-muted">About the data.</span> Historical replay of saved, point-in-time research outputs
       (prices from Yahoo Finance, macro series from FRED/ALFRED as published at the time, news headlines from the
       public FNSPID dataset up to June 2020). Nothing is live and nothing here is a forecast or investment advice. Graph
-      arrows are estimated directed statistical dependence, not proven causal effects. In the project's locked
-      evaluation the instability measures did not outperform the VIX.
+      arrows are estimated directed statistical dependence, not proven causal effects. This is a monitoring tool, not a
+      trading signal; in our evaluation the instability measures did not outperform the VIX.
     </footer>
   );
 }

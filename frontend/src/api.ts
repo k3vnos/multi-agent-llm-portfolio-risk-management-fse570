@@ -70,7 +70,7 @@ export interface MetricsResp {
 }
 export interface Research {
   primary: MetricsResp; exploratory: MetricsResp;
-  reproducibility: { status: string; twin_run_id?: string; files: Record<string, boolean> }; conclusion: string;
+  reproducibility: { status: string; twin_run_id?: string; files: Record<string, boolean> };
 }
 export interface Episode { start: string; end: string; outcome_retrospective: string; peak_score: number }
 export interface RunsResp {

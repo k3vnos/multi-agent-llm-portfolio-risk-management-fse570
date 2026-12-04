@@ -114,7 +114,6 @@ def test_research_equals_locked_metrics(c):
     for m, v in M["by_rule"][M["primary_rule"]]["common_span_metrics"].items():
         assert rows[m]["roc_auc"] == v["day"]["roc_auc"]
     assert round(rows["vix"]["roc_auc"], 3) == 0.721 and round(rows["inst_composite"]["roc_auc"], 3) == 0.601
-    assert "did not give earlier or better warning" in r["conclusion"]
     assert r["reproducibility"]["status"] == "bit-identical"
 
 

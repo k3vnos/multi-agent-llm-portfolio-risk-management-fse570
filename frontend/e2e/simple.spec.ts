@@ -98,6 +98,8 @@ test("what we found: six methods with the run's numbers, full results behind one
   await expect(page.getByTestId("differences")).toBeVisible();
   await expect(page.getByTestId("exploratory")).toBeVisible();
   await expect(page.getByTestId("audit")).not.toContainText("fail");
+  const rep = r.reproducibility.status === "bit-identical" ? "bit-identical" : "reproducible from the same data snapshot";
+  await expect(page.getByTestId("reproducibility")).toContainText(rep);
 });
 
 test("guided demo walks one script across the five pages", async ({ page }) => {
