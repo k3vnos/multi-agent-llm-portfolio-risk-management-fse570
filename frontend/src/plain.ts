@@ -126,7 +126,7 @@ export function findings(res: Research) {
   const row = (m: string) => res.primary.data.methods.find((x) => x.method === m)!;
   const d = (k: string) => res.primary.data.differences.find((x) => x.comparison === k)!;
   return {
-    vix: row("vix"), controls: row("bayes_logit:controls"), combined: row("bayes_logit:combined"),
+    vix: row("vix"), controls: row("bayes_logit:controls"), dcc: row("dcc_var"), combined: row("bayes_logit:combined"),
     sii: row("inst_composite"), instOnly: row("bayes_logit:instability"),
     addInst: d("bayes_logit:combined - bayes_logit:controls"), instVsVix: d("bayes_logit:instability - vix"),
     onsets: row("vix").n_onsets, span: res.primary.data.span,

@@ -2,14 +2,14 @@ import { describe, expect, it } from "vitest";
 import type { Series } from "./api";
 import { monthTicks, runs, window } from "./components/charts";
 import { material } from "./components/NetworkGraph";
-import { band, nice, ordinal, parseNews } from "./format";
+import { nice, ordinal, parseNews } from "./format";
 
 const dates = ["2020-01-30", "2020-01-31", "2020-02-03", "2020-02-04", "2020-02-28", "2020-03-02", "2020-03-03"];
 const S: Series = {
   dates, sii: dates.map((_, i) => i), sii_pct: dates.map(() => 50), vix: dates.map(() => 15), vix_pct: dates.map(() => 40),
   nfci: dates.map(() => -0.5), nfci_pct: dates.map(() => 30), model_score: dates.map(() => 0.2), model_threshold: dates.map(() => 0.3),
   regime_p_stress: [0.1, 0.2, 0.7, 0.8, 0.2, 0.9, 0.9], model_alert: dates.map((_, i) => i === 3),
-  vix_alert: dates.map(() => false), retrospective_stress: [0, 0, 1, 1, 1, 1, 1],
+  retrospective_stress: [0, 0, 1, 1, 1, 1, 1],
 };
 
 describe("point-in-time chart window", () => {
@@ -49,8 +49,7 @@ describe("formatting", () => {
   it("names macro nodes in plain language", () => {
     expect(nice("SPY -> d_VIXCLS and d_BAA10Y")).toBe("SPY -> ΔVIX and ΔBaa spread");
   });
-  it("labels percentile bands like the backend rule", () => {
-    expect([band(85), band(50), band(10), band(null)]).toEqual(["high", "typical", "low", "no history"]);
+  it("writes ordinal percentiles", () => {
     expect([ordinal(1), ordinal(22), ordinal(83), ordinal(11)]).toEqual(["1st", "22nd", "83rd", "11th"]);
   });
   it("flags material network changes only", () => {

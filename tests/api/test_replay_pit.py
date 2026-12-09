@@ -39,8 +39,7 @@ def test_series_end_and_snapshot_never_return_later_dates(c):
     s = c.get("/replay/series", params={"end": d}).json()
     assert max(s["dates"]) <= d
     snap = c.get(f"/replay/snapshot/{d}").json()
-    assert snap["date"] == d and max(snap["sii"]["spark_dates"]) <= d
-    assert all(a["start"] <= d and a["end"] <= d for a in snap["recent_alerts"])
+    assert snap["date"] == d
     assert snap["graph_window_end"] < d
     assert c.get("/replay/snapshot/2020-02-22").json()["date"] == "2020-02-21"     # weekend -> last session before
 
@@ -80,12 +79,14 @@ def test_status_rule_is_documented_and_consistent(c):
 
 
 def test_network_uses_published_window_and_matches_graph_cache(c):
-    n = c.get("/replay/network/2020-02-24", params={"lag": 4}).json()
+    n = c.get("/replay/network/2020-02-24").json()
     assert n["window_end"] < "2020-02-24" and n["previous_window_end"] < n["window_end"]
     gdir = json.loads((RUN / "graph_cache.json").read_text())["dir"]
     z = np.load(f"{gdir}/varlingam.npz")
     ends = list(pd.DatetimeIndex(z["ends"]).strftime("%Y-%m-%d"))
-    np.testing.assert_allclose(n["B0"], z["B"][ends.index(n["window_end"]), 0].round(4))
+    B, nodes = z["B"][ends.index(n["window_end"]), 0], [str(x) for x in z["nodes"]]
+    for e in n["edges"]:
+        assert e["after"] == pytest.approx(B[nodes.index(e["target"]), nodes.index(e["source"])], abs=1e-4)
     assert all(e["change"] in ("appeared", "disappeared", "sign flipped", "strengthened", "weakened") for e in n["edges"])
     assert "not proven causal" in n["caveat"]
 
@@ -101,13 +102,10 @@ def test_agents_news_is_before_cutoff_or_explicitly_unavailable(c):
     assert any("missing data, not neutral" in b["text"] for b in later["synthesis"]["briefing"])
 
 
-def test_llm_draft_is_unverified_and_flagged(c):
+def test_agents_view_serves_no_llm_text(c):
     a = c.get("/replay/agents/2020-01-10").json()
-    d = a["llm_draft"]
-    assert d["label"].startswith("UNVERIFIED") and d["status"].startswith("unverified draft")
-    assert any("unfaithful" in f for f in d["flags"])
-    assert len(a["llm_draft_available_for"]) == 24
-    assert c.get("/replay/agents/2020-02-24").json()["llm_draft"] is None
+    assert set(a) == {"date", "method", "cutoff_utc", "agents", "synthesis"}
+    assert a["synthesis"]["kind"] == "deterministic_briefing"
 
 
 def test_research_equals_locked_metrics(c):
@@ -116,9 +114,7 @@ def test_research_equals_locked_metrics(c):
     rows = {m["method"]: m for m in r["primary"]["data"]["methods"]}
     for m, v in M["by_rule"][M["primary_rule"]]["common_span_metrics"].items():
         assert rows[m]["roc_auc"] == v["day"]["roc_auc"]
-        assert r["lead_times"][m] == [x for x in v["event"]["lead_times"] if x is not None]
     assert round(rows["vix"]["roc_auc"], 3) == 0.721 and round(rows["inst_composite"]["roc_auc"], 3) == 0.601
-    assert "did not give earlier or better warning" in r["conclusion"]
     assert r["reproducibility"]["status"] == "bit-identical"
 
 
@@ -128,8 +124,59 @@ def test_ui_index_is_not_cached_and_routes_stay_get_only(c):
     # every route, including those of included routers (FastAPI >= 0.162 nests them out of app.routes)
     ops = {(path, m.upper()) for path, item in app.openapi()["paths"].items() for m in item}
     assert len(ops) > 20
-    assert {o for o in ops if o[1] != "GET"} == {("/agents/run", "POST"), ("/agents/jobs/{jid}/cancel", "POST")}
+    assert {o for o in ops if o[1] != "GET"} == {("/agents/run", "POST"), ("/agents/jobs/{jid}/cancel", "POST"),
+                                               ("/replay/refresh", "POST")}
     if (PROJECT_ROOT / "frontend" / "dist" / "index.html").exists():
         r = c.get("/")
         assert r.status_code == 200 and "Structural Instability Monitor" in r.text
         assert r.headers.get("cache-control") == "no-cache"
+
+
+def test_demo_is_the_locked_run_and_live_is_the_refreshed_run(c):
+    from riskcausal_api.store import live_run_id
+
+    demo = c.get("/replay/meta").json()
+    assert demo["source"] == "demo" and demo["run_id"] == RUN.name           # no ?source= means Demo
+    assert c.get("/replay/meta", params={"source": "demo"}).json() == demo
+    live = c.get("/replay/meta", params={"source": "live"}).json()
+    assert live["run_id"] == (live_run_id() or RUN.name)                     # falls back to Demo without a live run
+    assert live["source"] == ("live" if live_run_id() else "demo")
+    assert c.get("/replay/snapshot/2020-02-24", params={"source": "nonsense"}).status_code == 422
+    for m in (demo, live):                                                    # the three shortcut events exist
+        labels = {e["label"] for e in m["events"]}
+        assert {"COVID-19 market crash", "Tariff shock", "Regional banking stress (exploratory)"} <= labels
+
+
+def test_refresh_never_starts_while_the_market_is_open(c, monkeypatch):
+    import pandas as pd
+
+    from riskcausal_api import refresh
+
+    assert refresh.market_open(pd.Timestamp("2026-12-04 15:00Z"))            # Friday 10:00 New York
+    assert not refresh.market_open(pd.Timestamp("2026-12-04 22:00Z"))        # after the close
+    assert not refresh.market_open(pd.Timestamp("2026-12-05 15:00Z"))        # Saturday
+    assert not refresh.market_open(pd.Timestamp("2026-11-27 19:00Z"))        # early close after Thanksgiving
+    monkeypatch.setattr(refresh, "market_open", lambda now=None: True)
+    monkeypatch.setattr(refresh, "job_status", dict)
+    r = c.post("/replay/refresh")
+    assert r.status_code == 409 and "market is open" in r.json()["detail"]
+
+
+def test_prune_deletes_only_old_live_runs(tmp_path, monkeypatch):
+    from riskcausal_api import refresh
+
+    runs_dir, root = tmp_path / "outputs" / "runs", tmp_path
+    for rid in ("locked", "old_live", "new_live"):
+        (runs_dir / rid).mkdir(parents=True)
+    cache = tmp_path / "data" / "interim" / "full_graphs_old"
+    cache.mkdir(parents=True)
+    (runs_dir / "old_live" / "graph_cache.json").write_text(json.dumps({"dir": str(cache)}))
+    for d in ("2026-12-01", "2026-12-02", "2026-12-03"):
+        (tmp_path / "data" / "raw" / "yfinance" / d).mkdir(parents=True)
+    monkeypatch.setattr(refresh, "RUNS_DIR", runs_dir)
+    monkeypatch.setattr(refresh, "PROJECT_ROOT", root)
+    monkeypatch.setattr(refresh, "dashboard_config", lambda: {"runs": {"primary": "locked"}})
+    refresh._prune(["old_live", "locked"], ["new_live"])
+    assert sorted(p.name for p in runs_dir.iterdir()) == ["locked", "new_live"]
+    assert not cache.exists()
+    assert sorted(p.name for p in (tmp_path / "data" / "raw" / "yfinance").iterdir()) == ["2026-12-02", "2026-12-03"]

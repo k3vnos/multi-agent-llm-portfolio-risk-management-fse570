@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { api } from "../../api";
 import { C, StressChart, window } from "../../components/charts";
 import { useData } from "../../components/Shell";
@@ -49,13 +49,23 @@ export default function Home() {
 function YearChart() {
   const { series } = useData();
   const { date, setDate } = useRoute();
+  const [hindsight, setHindsight] = useState(false);
   const rows = useMemo(() => window(series, date, "1Y"), [series, date]);
   const last = rows.at(-1);
   const alerts = rows.filter((r) => r.alert !== null).length;
   const stressed = rows.filter((r) => (r.p ?? 0) > 0.5).length;
   return (
     <SCard kicker="The past 12 months" title="Fear gauge vs. relationship-change index"
-      info="Both lines show where each measure stood compared with its own previous 5 years (0 = lowest, 100 = highest), using only data available on each day. Click the chart to jump to a date.">
+      info="Both lines show where each measure stood compared with its own previous 5 years (0 = lowest, 100 = highest), using only data available on each day. Click the chart to jump to a date."
+      right={<button type="button" aria-pressed={hindsight} onClick={() => setHindsight((h) => !h)} title="Show the 3 months after the replay date (not known at the time)"
+        className={`rounded-lg border px-3 py-1.5 text-[14px] ${hindsight ? "border-warn bg-warn/15 text-warn" : "border-line bg-panel2 text-muted hover:text-ink"}`}>
+        {hindsight ? "Hide what happened next" : "Show what happened next"}</button>}>
+      {hindsight && (
+        <div className="mb-3 rounded-lg border border-warn/40 bg-warn/10 px-3 py-2 text-[14px] text-warn" data-testid="hindsight-note">
+          Hindsight view: the 3 months after {longDate(date)} and the stress periods we labelled afterwards (dashed boxes) are
+          shown for context only. None of this was known on that date.
+        </div>
+      )}
       <div className="grid gap-6 xl:grid-cols-[1fr_340px]">
         <div>
           <div className="mb-2 flex flex-wrap gap-5 text-[14px] text-muted">
@@ -63,8 +73,9 @@ function YearChart() {
             <span className="flex items-center gap-2"><span className="h-1 w-6 rounded" style={{ background: C.sii }} />Relationship-change index (our indicator)</span>
             <span className="flex items-center gap-2"><span className="h-3 w-5 rounded-sm" style={{ background: "rgba(208,59,59,0.35)" }} />Stressed mood (judged at the time)</span>
             <span className="flex items-center gap-2"><span className="text-[#ff6b6b]">▲</span>Model alert</span>
+            {hindsight && <span className="flex items-center gap-2"><span className="h-3 w-5 rounded-sm border border-dashed border-warn/60" />Stress period known only in hindsight</span>}
           </div>
-          <StressChart series={series} date={date} range="1Y" simple height={320} onPick={setDate} />
+          <StressChart series={series} date={date} range="1Y" hindsight={hindsight} simple height={320} onPick={setDate} />
         </div>
         <div className="space-y-3 text-[16px]" data-testid="chart-explanation">
           <div className="text-[13px] font-semibold uppercase tracking-[0.14em] text-muted">What this chart shows</div>

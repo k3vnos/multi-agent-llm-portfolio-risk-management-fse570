@@ -1,8 +1,5 @@
 import { useMemo } from "react";
-import {
-  Area, AreaChart, CartesianGrid, ComposedChart, Line, ReferenceArea, ReferenceLine, ResponsiveContainer,
-  Tooltip, XAxis, YAxis,
-} from "recharts";
+import { CartesianGrid, ComposedChart, Line, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { Series } from "../api";
 import { fmt, longDate, ordinal } from "../format";
 
@@ -59,7 +56,7 @@ function StressTooltip({ active, payload }: { active?: boolean; payload?: { payl
   const r = payload[0].payload;
   return (
     <div className="rounded-lg border border-line bg-panel2/95 p-3 text-xs shadow-xl">
-      <div className="mb-1.5 font-medium text-ink">{longDate(r.date)}{r.future && <span className="ml-2 text-warn">hindsight (after replay date)</span>}</div>
+      <div className="mb-1.5 font-medium text-ink">{longDate(r.date)}{r.future && <span className="ml-2 text-warn">hindsight (after selected date)</span>}</div>
       <TipRow color={C.sii} label="SII" value={`${fmt(r.sii, 2)} · ${ordinal(r.sii_pct)} pct`} />
       <TipRow color={C.vix} label="VIX" value={`${fmt(r.vix, 1)} · ${ordinal(r.vix_pct)} pct`} />
       <TipRow color={C.nfci} label="NFCI" value={`${fmt(r.nfci, 2)} · ${ordinal(r.nfci_pct)} pct`} dashed />
@@ -111,67 +108,10 @@ export function StressChart({ series, date, range, hindsight = false, height = 3
           <Line dataKey="alert" stroke="none" isAnimationActive={false} activeDot={false} legendType="none"
             dot={(p: { cx?: number; cy?: number; index?: number; value?: number | null }) =>
               p.value ? <path key={`a${p.index}`} d={`M${p.cx},${(p.cy ?? 0) - 4} l3.5,6 h-7 z`} fill="#ff6b6b" /> : <g key={`a${p.index}`} />} />
-          {replayEnd && <ReferenceLine x={replayEnd} stroke={C.ink} strokeWidth={1.2} label={{ value: "replay date", position: "insideTopRight", fill: C.muted, fontSize: 10 }} />}
+          {replayEnd && <ReferenceLine x={replayEnd} stroke={C.ink} strokeWidth={1.2} label={{ value: "selected date", position: "insideTopRight", fill: C.muted, fontSize: 10 }} />}
         </ComposedChart>
       </ResponsiveContainer>
     </div>
   );
 }
 
-export function Legend({ hindsight = false }: { hindsight?: boolean }) {
-  const item = (el: JSX.Element, text: string) => <span className="flex items-center gap-1.5">{el}{text}</span>;
-  const line = (c: string, dash?: string) => <svg width="18" height="6" aria-hidden><line x1="0" y1="3" x2="18" y2="3" stroke={c} strokeWidth="2.4" strokeDasharray={dash} /></svg>;
-  return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted">
-      {item(line(C.sii), "SII (structural instability)")}
-      {item(line(C.vix), "VIX")}
-      {item(line(C.nfci, "4 3"), "Chicago Fed NFCI")}
-      {item(<span className="h-3 w-4 rounded-sm" style={{ background: "rgba(208,59,59,0.35)" }} />, "Stressed regime (as estimated then)")}
-      {item(<span className="text-[#ff6b6b]">▲</span>, "Model alert")}
-      {hindsight && item(<span className="h-3 w-4 rounded-sm border border-dashed border-warn/60" />, "Stress period known only in hindsight")}
-    </div>
-  );
-}
-
-export function Spark({ values, color = C.sii, height = 40 }: { values: (number | null)[]; color?: string; height?: number }) {
-  const data = values.map((v, i) => ({ i, v }));
-  return (
-    <div style={{ height }}>
-      <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={data} margin={{ top: 4, right: 0, bottom: 0, left: 0 }}>
-          <defs><linearGradient id="spk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={color} stopOpacity={0.35} /><stop offset="1" stopColor={color} stopOpacity={0} /></linearGradient></defs>
-          <YAxis hide domain={["dataMin", "dataMax"]} />
-          <Area type="monotone" dataKey="v" stroke={color} strokeWidth={1.6} fill="url(#spk)" isAnimationActive={false} connectNulls />
-        </AreaChart>
-      </ResponsiveContainer>
-    </div>
-  );
-}
-
-/** Small-multiple raw-value panel (one measure, one unit, one axis). */
-export function RawPanel({ series, date, range, field, color, label, unit, thresholdField, hindsight = false }: {
-  series: Series; date: string; range: Range; field: "sii" | "vix" | "nfci" | "score"; color: string; label: string;
-  unit: string; thresholdField?: boolean; hindsight?: boolean;
-}) {
-  const rows = useMemo(() => window(series, date, range, hindsight), [series, date, range, hindsight]);
-  const replayEnd = rows.filter((r) => !r.future).at(-1)?.date;
-  return (
-    <div>
-      <div className="mb-1 flex items-center justify-between text-[11px] text-muted"><span className="text-ink">{label}</span><span>{unit}</span></div>
-      <div style={{ height: 130 }}>
-        <ResponsiveContainer width="100%" height="100%">
-          <ComposedChart data={rows} margin={{ top: 6, right: 12, bottom: 0, left: -8 }}>
-            <CartesianGrid stroke={C.grid} vertical={false} />
-            <XAxis dataKey="date" ticks={monthTicks(rows.map((r) => r.date)).filter((_, i, a) => a.length <= 6 || i % 2 === 0)} tickFormatter={tick} interval={0} stroke={C.axis} tick={{ fill: C.muted, fontSize: 10 }} tickLine={false} />
-            <YAxis stroke={C.axis} tick={{ fill: C.muted, fontSize: 10 }} tickLine={false} axisLine={false} width={44} domain={["auto", "auto"]} />
-            <Tooltip contentStyle={{ background: "#161c25", border: "1px solid #1f2733", fontSize: 12 }} labelStyle={{ color: C.ink }}
-              formatter={(v: number) => fmt(v, field === "score" ? 3 : 2)} labelFormatter={(d: string) => longDate(d)} />
-            <Line type="monotone" dataKey={field} name={label} stroke={color} strokeWidth={1.8} dot={false} isAnimationActive={false} connectNulls />
-            {thresholdField && <Line type="stepAfter" dataKey="thr" name="threshold" stroke={C.muted} strokeDasharray="4 3" strokeWidth={1} dot={false} isAnimationActive={false} />}
-            {replayEnd && <ReferenceLine x={replayEnd} stroke={C.ink} strokeWidth={1} />}
-          </ComposedChart>
-        </ResponsiveContainer>
-      </div>
-    </div>
-  );
-}
