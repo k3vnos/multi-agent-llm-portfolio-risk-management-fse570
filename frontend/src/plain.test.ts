@@ -5,12 +5,12 @@ import { edgePlain, evidenceRows, headline, newsRow, tone, whatIsHappening, whyA
 const snap = (over: Partial<Snapshot> = {}): Snapshot => ({
   date: "2020-02-24", requested: "2020-02-24",
   status: { level: "alert", summary: "", unusual: [{ indicator: "5-day VIX change", percentile: 90 }], rule: "" },
-  sii: { value: 0.93, percentile: 85, change_21d: 0.9, spark: [], spark_dates: [] },
+  sii: { value: 0.93, percentile: 85 },
   regime: { p_stress: 0.9997, state: "stressed", basis: "" },
   vix: { value: 17.08, percentile: 78, change_5d: 2.9, change_5d_percentile: 90 },
-  nfci: { value: -0.83, percentile: 30 }, edge_turnover: { value: 17, percentile: 73, avg_4_windows: 18.5 },
+  nfci: { value: -0.83, percentile: 30 }, edge_turnover: { value: 17, percentile: 73 },
   model: { method: "bayes_logit:combined", score: 0.829, threshold: 0.317, alert: true },
-  graph_window_end: "2020-02-13", recent_alerts: [], ...over,
+  graph_window_end: "2020-02-13", ...over,
 });
 
 describe("plain-language templates use the saved numbers only", () => {

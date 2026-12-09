@@ -39,14 +39,6 @@ export function Info({ text }: { text: string }) {
   );
 }
 
-export function Label({ children, info }: { children: ReactNode; info?: string }) {
-  return (
-    <div className="flex items-center gap-1.5 text-[10.5px] font-medium uppercase tracking-[0.12em] text-muted">
-      {children}{info && <Info text={info} />}
-    </div>
-  );
-}
-
 const LEVEL = {
   alert: { cls: "border-crit/50 bg-crit/15 text-[#ff8a8a]", icon: "▲", text: "Model alert" },
   unusual: { cls: "border-warn/50 bg-warn/10 text-warn", icon: "◆", text: "Unusual activity" },
@@ -84,18 +76,3 @@ export function ErrorState({ message }: { message: string }) {
   );
 }
 
-export function Unavailable({ children }: { children: ReactNode }) {
-  return <div className="rounded-lg border border-dashed border-line p-4 text-sm text-muted">{children}</div>;
-}
-
-export function Button({ children, onClick, active = false, disabled = false, title }: {
-  children: ReactNode; onClick?: () => void; active?: boolean; disabled?: boolean; title?: string;
-}) {
-  return (
-    <button type="button" onClick={onClick} disabled={disabled} title={title}
-      className={`rounded-md border px-2.5 py-1 text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-        active ? "border-accent bg-accent/20 text-ink" : "border-line bg-panel2 text-muted hover:border-dim hover:text-ink"}`}>
-      {children}
-    </button>
-  );
-}

@@ -1,13 +1,10 @@
 export const fmt = (x: number | null | undefined, d = 2) => (x === null || x === undefined || Number.isNaN(x) ? "—" : x.toFixed(d));
 export const signed = (x: number | null | undefined, d = 2) => (x === null || x === undefined ? "—" : `${x >= 0 ? "+" : ""}${x.toFixed(d)}`);
-export const pct = (p: number | null | undefined) => (p === null || p === undefined ? "—" : `${Math.round(p)}th`);
 export const ordinal = (p: number | null | undefined) => {
   if (p === null || p === undefined) return "—";
   const n = Math.round(p), s = ["th", "st", "nd", "rd"], v = n % 100;
   return `${n}${s[(v - 20) % 10] || s[v] || s[0]}`;
 };
-export const band = (p: number | null | undefined) =>
-  p === null || p === undefined ? "no history" : p > 80 ? "high" : p < 20 ? "low" : "typical";
 export const longDate = (d: string) =>
   new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" });
 export const METHOD_NAME: Record<string, string> = {

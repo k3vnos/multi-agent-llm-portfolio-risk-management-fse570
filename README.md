@@ -4,9 +4,9 @@
 **Application:** *Structural Instability Monitor*
 
 > **What this repository actually is.** The project title describes the original research vision. The implemented
-> system is a **historical** financial-risk research pipeline with a **replay** dashboard and **on-demand, local**
-> multi-agent LLM explanations of historical evidence. It does **not** monitor markets in real time, does not
-> trade, and does not give investment advice. Graph outputs are *estimated directed dependence under modelling
+> system is a financial-risk research pipeline with a local dashboard that updates **once per trading day** after
+> the US close (Live mode) or shows the locked research run (Demo mode), plus **on-demand, local** multi-agent LLM
+> explanations. It is not intraday monitoring, does not trade, and does not give investment advice. Graph outputs are *estimated directed dependence under modelling
 > assumptions*, not proven causal effects.
 
 ---
@@ -45,7 +45,8 @@ The project has three parts:
 - **Explanation layer** (`src/riskcausal_agents/`): Graph, Macro, News and Synthesis agents running on a local
   open-weight model (Qwen 2.5 7B through Ollama), with every model statement checked against saved evidence.
 - **Application** (`src/riskcausal_api/`, `frontend/`): a read-only local FastAPI service and a React UI that
-  replays the saved results day by day as they were knowable at the time.
+  shows the results day by day as they were knowable at the time, from the latest daily refresh (Live) or the
+  locked run (Demo).
 
 ## 2. Research objective and hypothesis
 **Research question.** Does instability in estimated directed dependence among assets and macro variables give
@@ -70,8 +71,8 @@ before the evaluation was run — and it is the outcome we found (see [Results](
         ┌─────────────────────────────────────┼──────────────────────────────────────┐
         ▼                                     ▼                                      ▼
  src/riskcausal_agents               src/riskcausal_api (FastAPI,            frontend/ (React + TS)
- Graph · Macro · News agents          127.0.0.1 only; GET routes plus         Simple Mode / Advanced Mode,
- → validator → Synthesis agent        2 POST routes for agent jobs)           replay, Portfolio Lens, Agent Trace
+ Graph · Macro · News agents          127.0.0.1 only; GET routes plus         Live / Demo switch, Briefing,
+ → validator → Synthesis agent        3 POST routes: agent jobs, refresh)     portfolio, agents, findings
  (local Ollama, qwen2.5:7b)
 ```
 Design rules that hold throughout:
@@ -165,10 +166,9 @@ backend rejects non-local hosts and never falls back to another provider.
 The validator catches label errors against the saved numbers; it does **not** guarantee that every passed note is
 faithful (see the hand-check results below).
 
-**Live "Ask the agents".** A button in the UI runs all four agents on the local model for the selected replay
-date (one job at a time, real progress per agent, cancellation, 300 s limit). It processes **historical** data
-on demand; it is not real-time monitoring. Without Ollama the UI shows saved explanations generated offline with
-the same pipeline.
+**Live "Ask the agents".** A button in the UI runs all four agents on the local model for the selected
+date (one job at a time, real progress per agent, cancellation, 300 s limit). It explains the evidence available
+at that day's close and never changes the risk score or alert. Without Ollama the UI shows the rule-based briefing.
 
 **Agent Trace.** For each run: the inputs each agent saw, confirmed statements, rejected statements with the
 reason, abstentions, and the synthesis outcome. Simple Mode shows a compact version.
@@ -177,16 +177,20 @@ reason, abstentions, and the synthesis outcome. Simple Mode shows a compact vers
 and are superseded in the UI.
 
 ## 8. The application: Structural Instability Monitor
-A historical replay of the locked M5 run: choose a past date (or a preset such as the COVID-19 crash) and every
-page shows only what was knowable at that day's close.
-- **Simple Mode** (default, beginner-friendly): Briefing, Relationships, My portfolio, Ask the AI agents, What we found.
-- **Advanced Mode:** Monitor, Timeline, Network, Alerts, Portfolio Lens, Agents, Research & validation.
-- **Portfolio Lens (exploratory).** Build a portfolio from the project's ETFs (weights must total 100%, or start
-  from a labelled example such as 60/40). It shows point-in-time volatility (63/252 days), historical and
-  normal-model VaR/CVaR (95%), 252-day maximum drawdown, Euler risk contributions, and network changes touching
+Pick a date (or a shortcut: COVID-19 crash · Feb 2020, Regional-bank stress · Mar 2023, Tariff shock · Mar 2025,
+Latest data) and every page shows only what was knowable at that day's close. Pages: Briefing, Relationships,
+My portfolio, AI agents, What we found.
+- **Live / Demo switch** (header). *Live* (default) uses the newest refreshed run: `./run.sh refresh`, the
+  **⟳ Refresh** button, or the weekday 18:00 job from `./run.sh schedule` downloads the latest Yahoo Finance and
+  FRED/ALFRED data and re-runs the pipeline with the locked settings (about 20–30 min; refused while the NYSE is
+  open; a failed refresh keeps the previous run). *Demo* is the locked research run and never changes. *What we
+  found* always reports the locked run.
+- **My portfolio (exploratory).** Build a portfolio from the project's ETFs (weights must total 100%, or start
+  from a labelled example such as 60/40). It shows point-in-time volatility (63/252 days), historical
+  VaR (95%), 252-day maximum drawdown, Euler risk contributions, and network changes touching
   the holdings, and can pass portfolio facts to the agents. It assumes daily rebalancing, maps ETFs outside the
   graph to the nearest graph node, and is **separate from the locked research evaluation**.
-- **Guided demo:** a 7-step tour in each mode, including a portfolio and a live agent run.
+- **Guided demo:** a 6-step tour of the five pages, including a portfolio and the AI agents.
 
 An internal Streamlit research dashboard (`dashboard/`) presents the same saved runs for analysis.
 Walkthrough and troubleshooting: [`DEMO.md`](DEMO.md).
@@ -264,10 +268,12 @@ saved or live agent explanations, or the research results.
 ./run.sh status     # app and local-model status
 ./run.sh stop       # stops the app (and Ollama only if run.sh started it)
 ./run.sh restart | open | rebuild | test
-NO_OLLAMA=1 ./run.sh start   # run without the local model (saved explanations only)
+./run.sh refresh    # Live mode: download the newest data and re-run the models (after the US close)
+./run.sh schedule   # refresh every weekday at 18:00 (macOS launchd); ./run.sh unschedule to remove
+NO_OLLAMA=1 ./run.sh start   # run without the local model (rule-based briefing only)
 ```
-Everything binds to `127.0.0.1`. Demo journey: Simple Mode → **My portfolio** → *Classic 60/40* → *COVID-19
-crash* → date 16 Mar 2020 → **Ask the AI agents** → **▶ Ask the agents**, or press **▶ Guided demo**.
+Everything binds to `127.0.0.1`. Demo journey: **My portfolio** → *Classic 60/40* → *COVID-19
+crash* → date 16 Mar 2020 → **AI agents** → **▶ Ask the agents**, or press **▶ Guided demo**.
 
 Internal research dashboard:
 ```bash
@@ -337,7 +343,8 @@ development assistant and still needs team review. The earlier M6 free-text agen
 claims on their held-out set; the two figures measure different things and are not directly comparable.
 
 ## 15. Limitations
-- **Not real-time.** The application replays saved historical results; agents run on demand on historical data.
+- **Daily, not intraday.** Live mode updates once per trading day after the close; the model uses daily closes
+  and daily FRED data. Live values for past dates can differ slightly from Demo because providers revise history.
 - **Not causal proof.** VARLiNGAM results depend on untested assumptions (linearity, non-Gaussian independent
   shocks, no hidden confounders); bootstrap refits of one window disagree on many edges.
 - **Small event sample.** 21 test onsets (2014–2026); event-level intervals are wide. Labels depend on the SPY
